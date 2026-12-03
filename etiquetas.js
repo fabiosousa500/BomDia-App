@@ -1,8 +1,8 @@
 'use strict';
 /* ====================================================================
-   Etiquetas de prateleira (66 × 31,5 mm, 3 × 9 por folha A4) em PDF
+   Etiquetas de prateleira (65 × 35 mm, 3 × 8 por folha A4) em PDF
    ==================================================================== */
-const ET = { W: 66, H: 31.5, C: 3, R: 9, MX: 6, MY: 6.75 };
+const ET = { W: 65, H: 35, C: 3, R: 8, MX: 7.5, MY: 5 };
 const ETQ_PXMM = 300 / 25.4;
 let etqs = [], etqOver = {}, etqCarregado = false, etqMontado = false, etqImg = {};
 
@@ -25,13 +25,35 @@ function etqConteudo(d) {
   return { v: pick.v, u: pick.u, amb, txt: pick.txt };
 }
 
+/* ---------- doses / lavagens (detergentes) ---------- */
+const ETQ_DOSE = false;   // por agora só preço por kg e por litro (alimentares); pôr true para voltar a ter a dose
+function etqDoses(d) {
+  d = String(d || '');
+  let m = /(\d{1,3})(?:\s*\+\s*(\d{1,3}))?\s*(doses?|dos\b\.?)/i.exec(d), w = 'dose';
+  if (!m) { m = /(\d{1,3})(?:\s*\+\s*(\d{1,3}))?\s*(lavagens?|lavag\.?|lav\b\.?)/i.exec(d); w = 'lavagem'; }
+  if (!m && /det|amaciad|roupa/i.test(d)) { m = /(\d{1,3})(?:\s*\+\s*(\d{1,3}))?\s*d\b\.?/i.exec(d); w = 'dose'; }
+  if (!m) return null;
+  const n = parseInt(m[1], 10) + (m[2] ? parseInt(m[2], 10) : 0);
+  return n >= 5 && n <= 300 ? { n, w } : null;
+}
+// melhor código de barras para imprimir: um EAN válido do artigo (a unidade, e não uma caixa), em vez do primeiro que aparecer
+function etqBarraArtigo(a, caixa) {
+  const val = x => x.bar && ftGtinOk(x.bar) && (x.bar.length === 13 || x.bar.length === 8);
+  if (caixa && val(a)) return a.bar;
+  const rows = a.cod ? artigos.filter(x => x.cod === a.cod) : [a];
+  const un = rows.filter(x => val(x) && !(x.qe > 0) && !x.pl);
+  const b = un.find(x => x.bar.length === 13) || un[0] || rows.find(x => val(x) && x.bar.length === 13) || rows.find(val);
+  return b ? b.bar : '';
+}
+
 /* ---------- uma etiqueta a partir de um artigo ---------- */
 const etqNid = () => 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 function etqNova(a, lido) {
-  const cod = a.cod || a.bar, ov = etqOver[cod] || {}, bal = !!a.rg, em = emb(a, lido || a.bar);
+  const cod = a.cod || a.bar, ov = etqOver[cod] || {}, bal = !!a.rg, em = lido ? emb(a, lido) : null;   // só há etiqueta de caixa se leste o código da caixa (ou a marcares)
+  const ds = !ETQ_DOSE ? null : ov.dn != null ? { n: ov.dn, w: ov.dw || 'dose' } : (bal ? null : etqDoses(a.desc));
   const cont = ov.cv != null ? { v: ov.cv, u: ov.cu, amb: false, conf: true } : (bal ? null : etqConteudo(a.desc));
   return {
-    id: etqNid(), cod, bar: a.bar || '', lido: lido || '', desc: ov.desc || a.desc, preco: numPT(a.preco), bal,
+    id: etqNid(), cod, bar: etqBarraArtigo(a, !!em), lido: lido || '', dn: ds ? ds.n : 0, dw: ds ? ds.w : 'dose', desc: ov.desc || a.desc, preco: numPT(a.preco), bal,
     cv: cont ? cont.v : 0, cu: cont ? cont.u : 'L', conf: !!(cont && cont.conf), amb: !!(cont && cont.amb),
     volta: ov.volta != null ? !!ov.volta : voltaFator(a.bar || a.cod) > 0,
     cx: em ? { q: em.q, pu: em.pu } : null, copias: 1, bc: !bal
@@ -64,42 +86,49 @@ function etqDesenhar(ctx, ox, oy, e, s, guia) {
   ctx.save(); ctx.fillStyle = '#fff'; ctx.fillRect(ox, oy, W * s, H * s);
   ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
   // logo
-  if (etqImg.logo && etqImg.logo.complete && etqImg.logo.naturalWidth) ctx.drawImage(etqImg.logo, X(2.4), Y(1.6), 8 * s, 8 * s);
+  if (etqImg.logo && etqImg.logo.complete && etqImg.logo.naturalWidth) ctx.drawImage(etqImg.logo, X(1.8), Y(1.2), 10.4 * s, 10.4 * s);
   // descrição (até 2 linhas, 3 se for preciso)
   const wrap = (txt, maxW) => { const w = txt.split(/\s+/), out = []; let cur = ''; w.forEach(p => { const t = cur ? cur + ' ' + p : p; if (cur && ctx.measureText(t).width > maxW) { out.push(cur); cur = p; } else cur = t; }); if (cur) out.push(cur); return out; };
-  const dW = (W - 11.6 - 2.4) * s, dsc = String(e.desc || '').toUpperCase();
-  let pt = 8.2, lh = 3.2, ls;
+  const dW = (W - 13.4 - 2.2) * s, dsc = String(e.desc || '').toUpperCase();
+  let pt = 9.6, lh = 3.7, ls;
   ctx.font = fnt(pt); ls = wrap(dsc, dW);
-  if (ls.length > 2) { pt = 7; lh = 2.8; ctx.font = fnt(pt); ls = wrap(dsc, dW); }
+  if (ls.length > 2) { pt = 7.6; lh = 3.0; ctx.font = fnt(pt); ls = wrap(dsc, dW); }
   if (ls.length > 3) { ls = ls.slice(0, 3); let t = ls[2]; while (t.length > 1 && ctx.measureText(t + '…').width > dW) t = t.slice(0, -1); ls[2] = t + '…'; }
-  ctx.fillStyle = '#000'; ls.forEach((t, i) => ctx.fillText(t, X(11.6), Y(1.8 + 2.5 + i * lh)));
+  ctx.fillStyle = '#000'; ls.forEach((t, i) => ctx.fillText(t, X(13.4), Y(1.6 + 3.0 + i * lh)));
   // preço e preço por unidade de medida
   const preco = etqPreco(e), ppu = etqPPU(e), un = e.cu === 'kg' ? 'kg' : 'litro';
-  const cx = !!e.cx, volta = !!e.volta;
+  const cx = !!e.cx, volta = !!e.volta; let cxEnd = 2.6;
   if (cx) {
     ctx.font = fnt(6.8); const t = 'CAIXA DE ' + (Math.round(e.cx.q * 1000) / 1000).toString().replace('.', ',') + ' UNIDADES', tw = ctx.measureText(t).width;
-    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(X(2.6), Y(10.6), tw + 2.8 * s, 3.6 * s, 0.6 * s) : ctx.rect(X(2.6), Y(10.6), tw + 2.8 * s, 3.6 * s); ctx.fill();
-    ctx.fillStyle = '#FEC400'; ctx.fillText(t, X(2.6 + 1.4), Y(10.6 + 2.65));
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(X(2.6), Y(13.4), tw + 2.8 * s, 3.6 * s, 0.6 * s) : ctx.rect(X(2.6), Y(13.4), tw + 2.8 * s, 3.6 * s); ctx.fill();
+    ctx.fillStyle = '#FEC400'; ctx.fillText(t, X(2.6 + 1.4), Y(13.4 + 2.65));
     ctx.fillStyle = '#000'; ctx.font = fnt(7);
-    ctx.fillText(etqF3(e.cx.pu) + ' € cada' + (ppu ? ' · ' + etqF2(ppu) + ' € / ' + un : ''), X(2.6), Y(18.1));
-  } else if (ppu) { ctx.fillStyle = '#000'; ctx.font = fnt(7.4); ctx.fillText(etqF2(ppu) + ' € / ' + un, X(2.6), Y(volta ? 17.4 : 18.4)); }
-  const uEnd = cx ? 40 : (ppu ? 2.6 + ctx.measureText(etqF2(ppu) + ' € / ' + un).width / s : 2.6);
-  if (volta) {
-    if (etqImg.volta && etqImg.volta.complete && etqImg.volta.naturalWidth) ctx.drawImage(etqImg.volta, X(2.6), Y(19.1), 5.2 * s, 5.2 * s);
-    ctx.fillStyle = '#000'; ctx.font = fnt(6.6); ctx.fillText('+ 0,10 € Volta', X(9), Y(22.4));
+    const lt = etqF3(e.cx.pu) + ' € cada' + (ppu ? ' · ' + etqF2(ppu) + ' € / ' + un : ''); ctx.fillText(lt, X(2.6), Y(21.6)); cxEnd = 2.6 + ctx.measureText(lt).width / s;
+  } else if (ppu) { ctx.fillStyle = '#000'; ctx.font = fnt(7.4); ctx.fillText(etqF2(ppu) + ' € / ' + un, X(2.6), Y(21.6)); }
+  let uEnd = cx ? cxEnd : (ppu ? 2.6 + ctx.measureText(etqF2(ppu) + ' € / ' + un).width / s : 2.6);
+  if (ETQ_DOSE && e.dn > 0 && !e.bal) {   // preço por dose / lavagem (detergentes)
+    const pd = (cx ? e.cx.pu : e.preco) / e.dn, tx = etqF2(pd) + ' € / ' + (e.dw || 'dose');
+    ctx.fillStyle = '#000'; ctx.font = fnt(7.4);
+    if (volta) { ctx.fillText(tx, X(2.6), Y(ppu || cx ? 14.9 : 17.4)); uEnd = Math.max(uEnd, 2.6 + ctx.measureText(tx).width / s); }
+    else { ctx.fillText(tx, X(2.6), Y(22.4)); uEnd = Math.max(uEnd, 2.6 + ctx.measureText(tx).width / s); }
   }
   // código de barras
-  if (e.bc) { const b = etqBarras(e.bar); if (b) { const mw = 24 / b.length; ctx.fillStyle = '#000'; for (let i = 0; i < b.length; i++) if (b[i] === '1') ctx.fillRect(X(2.6 + i * mw), Y(24.9), mw * s + 0.4, 5.2 * s); } }
+  if (e.bc) { const b = etqBarras(e.bar); if (b) { const mw = 25 / b.length; ctx.fillStyle = '#000'; for (let i = 0; i < b.length; i++) if (b[i] === '1') ctx.fillRect(X(2.6 + i * mw), Y(H - 7.4), mw * s + 0.4, 5.4 * s); } }
   // bloco amarelo do preço
-  let ppt = cx ? 22 : 24, sm = e.bal ? '€/kg' : '€', txt = etqF2(preco), bw, mw2, sw;
+  let ppt = cx ? 25 : 28, sm = e.bal ? '€/kg' : '€', txt = etqF2(preco), bw, mw2, sw;
   const medir = () => { ctx.font = fnt(ppt); mw2 = ctx.measureText(txt).width; ctx.font = fnt(ppt * .54); sw = ctx.measureText(sm).width; bw = mw2 + .5 * s + sw + 5 * s; };
-  medir(); while (ppt > 14 && (W - bw / s) < uEnd + 1.5) { ppt -= 1; medir(); }
-  const bx = X(W) - bw, bh = ppt * 0.3528 + 1.8, by = Y(H - 5.4) - bh * s, r = 2.2 * s;
-  ctx.fillStyle = '#FEC400'; ctx.beginPath(); ctx.moveTo(X(W), by); ctx.lineTo(bx + r, by); ctx.arcTo(bx, by, bx, by + r, r); ctx.lineTo(bx, by + bh * s - r); ctx.arcTo(bx, by + bh * s, bx + r, by + bh * s, r); ctx.lineTo(X(W), by + bh * s); ctx.closePath(); ctx.fill();
+  const dir = W - 1;   // margem de 1 mm à direita
+  medir(); while (ppt > 14 && (dir - bw / s) < uEnd + 1.5) { ppt -= 1; medir(); }
+  const bx = X(dir) - bw, bh = ppt * 0.3528 + 1.8, by = Y(H - 2.2) - bh * s, r = 2.2 * s;
+  ctx.fillStyle = '#FEC400'; ctx.beginPath(); const xr = X(dir), yb = by + bh * s; ctx.moveTo(bx + r, by); ctx.lineTo(xr - r, by); ctx.arcTo(xr, by, xr, by + r, r); ctx.lineTo(xr, yb - r); ctx.arcTo(xr, yb, xr - r, yb, r); ctx.lineTo(bx + r, yb); ctx.arcTo(bx, yb, bx, yb - r, r); ctx.lineTo(bx, by + r); ctx.arcTo(bx, by, bx + r, by, r); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#000'; const bl = by + (bh - 0.9) * s - 0.2 * ppt * 0.3528 * s;
   ctx.font = fnt(ppt); ctx.fillText(txt, bx + 2.6 * s, bl); ctx.font = fnt(ppt * .54); ctx.fillText(sm, bx + 2.6 * s + mw2 + .5 * s, bl);
-  // rodapé
-  ctx.fillStyle = '#444'; ctx.font = fnt(5.4, 'normal'); ctx.textAlign = 'right'; ctx.fillText('IVA incluído · ' + String(e.cod).slice(0, 12), X(W - 2.4), Y(H - 1.4 - .5)); ctx.textAlign = 'left';
+  // símbolo e valor Volta, à direita, por cima do preço
+  if (volta) {
+    ctx.font = fnt(7); const vt = '+ 0,10 € Volta', vw = ctx.measureText(vt).width, ic = 4.8 * s, vx = X(dir) - vw - ic - 0.8 * s;
+    if (etqImg.volta && etqImg.volta.complete && etqImg.volta.naturalWidth) ctx.drawImage(etqImg.volta, vx, by - ic - 0.8 * s, ic, ic);
+    ctx.fillStyle = '#000'; ctx.fillText(vt, vx + ic + 0.8 * s, by - 0.8 * s - ic * 0.3);
+  }
   if (guia) { ctx.strokeStyle = '#999'; ctx.lineWidth = Math.max(1, .2 * s); ctx.setLineDash([2 * s, 1.2 * s]); ctx.strokeRect(X(0) + .1 * s, Y(0) + .1 * s, (W - .2) * s, (H - .2) * s); ctx.setLineDash([]); }
   ctx.restore();
 }
@@ -152,7 +181,7 @@ const etqSalvarOv = () => kvSet('etqOver', etqOver);
 function etqMontar() {
   if (etqMontado) return; etqMontado = true;
   $('#etq').innerHTML =
-    '<div class="card" style="margin-top:0"><div class="big">🏷 Etiquetas de prateleira</div><div class="muted">66 × 31,5 mm · 27 por folha A4 (3 × 9)</div>' +
+    '<div class="card" style="margin-top:0"><div class="big">🏷 Etiquetas de prateleira</div><div class="muted">65 × 35 mm · 24 por folha A4 (3 × 8)</div>' +
     '<label>Juntar os artigos de uma guia</label><div class="row"><select id="etq-doc" style="flex:3"></select><button class="pri" id="etq-doc-ok" style="flex:1">Juntar</button></div>' +
     '<label>Ou acrescentar um artigo</label><div class="row"><input type="search" id="etq-in" placeholder="Código ou nome (Enter)" autocomplete="off" style="flex:3"><button class="sec" id="etq-cam" style="flex:1">📷</button></div>' +
     '<div id="etq-res"></div></div>' +
@@ -164,7 +193,7 @@ function etqMontar() {
   $('#etq-doc-ok').addEventListener('click', etqJuntarGuia);
   $('#etq-in').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); etqPesquisa($('#etq-in').value); } });
   $('#etq-cam').addEventListener('click', async () => { const raw = await lerCodigo(); if (raw) { $('#etq-in').value = limpar(raw); etqPesquisa(raw); } });
-  $('#etq-res').addEventListener('click', e => { const it = e.target.closest('.item'); if (it && etqPesquisa._r) { etqAdd(etqPesquisa._r[+it.dataset.i], ''); $('#etq-res').innerHTML = ''; $('#etq-in').value = ''; } });
+  $('#etq-res').addEventListener('click', e => { const it = e.target.closest('.item'); if (it && etqPesquisa._r) { etqAdd(etqPesquisa._r[+it.dataset.i], ''); etqSalvar(); etqRender(); $('#etq-res').innerHTML = ''; $('#etq-in').value = ''; } });
   $('#etq-lista').addEventListener('input', etqEditar);
   $('#etq-lista').addEventListener('change', etqEditar);
   $('#etq-lista').addEventListener('click', etqClique);
@@ -200,15 +229,17 @@ function etqPesquisa(txt) {
 function etqRender() {
   if (!etqMontado) return;
   $('#etq-lista').innerHTML = etqs.map(e => {
-    const aviso = e.bal ? '<div class="muted">Artigo de balança: sai o preço por kg.</div>' : !(e.cv > 0) ? '<div class="bad">Sem conteúdo: a etiqueta sai sem preço por litro/kg. Escreve o conteúdo.</div>' : (!e.conf ? '<div class="warn">⚠ Conteúdo tirado da descrição' + (e.amb ? ' (há vários valores, confirma)' : '') + '. Confirma.</div>' : '');
+    const aviso = e.bal ? '<div class="muted">Artigo de balança: sai o preço por kg.</div>' : !(e.cv > 0) ? '<div class="warn">Sem conteúdo: sai sem preço por litro/kg. Se for alimentar, escreve o conteúdo; se não for, ignora.</div>' : (!e.conf ? '<div class="warn">⚠ Conteúdo tirado da descrição' + (e.amb ? ' (há vários valores, confirma)' : '') + '. Confirma.</div>' : '');
     return '<div class="card" data-id="' + e.id + '"><canvas class="etq-cv" style="width:100%;border:1px solid #ddd;border-radius:6px" width="396" height="189"></canvas>' + aviso +
       '<label>Descrição na etiqueta</label><input type="text" data-f="desc" value="' + esc(e.desc) + '">' +
       '<div class="row"><div><label>' + (e.bal ? 'Preço por kg (€)' : 'Preço da unidade (€)') + '</label><input type="text" data-f="preco" inputmode="decimal" value="' + String(e.preco).replace('.', ',') + '"></div>' +
       '<div><label>Conteúdo</label><input type="text" data-f="cv" inputmode="decimal" value="' + (e.cv > 0 ? String(e.cv).replace('.', ',') : '') + '"' + (e.bal ? ' disabled' : '') + '></div>' +
       '<div><label>Unidade</label><select data-f="cu"' + (e.bal ? ' disabled' : '') + '><option value="L"' + (e.cu === 'L' ? ' selected' : '') + '>litros</option><option value="kg"' + (e.cu === 'kg' ? ' selected' : '') + '>kg</option></select></div>' +
       '<div><label>Cópias</label><input type="text" data-f="copias" inputmode="numeric" value="' + e.copias + '"></div></div>' +
+      (!ETQ_DOSE ? '' : '<div class="row"><div><label>Doses / lavagens (nº)</label><input type="text" data-f="dn" inputmode="numeric" value="' + (e.dn > 0 ? e.dn : '') + '"' + (e.bal ? ' disabled' : '') + ' placeholder="só detergentes"></div><div><label>Chama-se</label><select data-f="dw"><option value="dose"' + (e.dw !== 'lavagem' ? ' selected' : '') + '>dose</option><option value="lavagem"' + (e.dw === 'lavagem' ? ' selected' : '') + '>lavagem</option></select></div></div>') +
       '<div class="row"><label class="chk"><input type="checkbox" data-f="volta"' + (e.volta ? ' checked' : '') + '> ♻️ Volta</label><label class="chk"><input type="checkbox" data-f="bc"' + (e.bc ? ' checked' : '') + '> Código de barras</label><label class="chk"><input type="checkbox" data-f="cxon"' + (e.cx ? ' checked' : '') + '> Caixa</label></div>' +
       (e.cx ? '<div class="row"><div><label>Unidades na caixa</label><input type="text" data-f="cxq" inputmode="decimal" value="' + String(e.cx.q).replace('.', ',') + '"></div><div><label>Preço de cada unidade (€)</label><input type="text" data-f="cxpu" inputmode="decimal" value="' + String(e.cx.pu).replace('.', ',') + '"></div></div>' : '') +
+      (!e.bar && !e.bal ? '<div class="muted">Sem código de barras EAN válido no ficheiro: a etiqueta sai sem ele.</div>' : '') +
       '<div class="row" style="margin-top:6px"><button class="sec" data-a="ok">✔ Conteúdo certo</button><button class="red" data-a="del">✕ Tirar</button></div></div>';
   }).join('');
   document.querySelectorAll('#etq-lista .card').forEach(c => etqDesenharCard(c));
@@ -228,6 +259,8 @@ async function etqEditar(ev) {
   else if (f === 'preco') e.preco = num(t.value);
   else if (f === 'cv') { e.cv = num(t.value); e.conf = true; e.amb = false; ov.cv = e.cv; ov.cu = e.cu; }
   else if (f === 'cu') { e.cu = t.value; if (e.cv > 0) { e.conf = true; ov.cv = e.cv; ov.cu = e.cu; } }
+  else if (f === 'dn') { e.dn = Math.max(0, parseInt(t.value, 10) || 0); ov.dn = e.dn; ov.dw = e.dw; }
+  else if (f === 'dw') { e.dw = t.value; ov.dw = e.dw; if (e.dn > 0) ov.dn = e.dn; }
   else if (f === 'copias') e.copias = Math.max(1, parseInt(t.value, 10) || 1);
   else if (f === 'volta') { e.volta = t.checked; ov.volta = t.checked; }
   else if (f === 'bc') e.bc = t.checked;

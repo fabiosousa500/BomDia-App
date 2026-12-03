@@ -425,9 +425,20 @@ function resolver(lido, usar, src) {
 }
 
 /* ---------- GS1-128: validade, lote e unidades da caixa ---------- */
-const VERSAO = 'v22', VERSAO_DATA = '24/11/2026 02:30';
+const VERSAO = 'v27', VERSAO_DATA = '27/11/2026 16:20';
 // Novidades de cada versão em relação à anterior (a mais recente primeiro). Acrescenta aqui a cada versão nova.
 const NOVIDADES = [
+  { v: 'v27', data: '27/11/2026 16:20', itens: [
+    'Etiquetas: largura corrigida para 65 × 35 mm (3 × 8 por folha), com 7,5 mm de margem de cada lado e 5 mm em cima.' ] },
+  { v: 'v26', data: '27/11/2026 16:00', itens: [
+    'Etiquetas: medida passou a 70 × 35 mm, 3 × 8 por folha A4 (24 etiquetas), sem margens laterais e com 5 mm em cima, como a etiqueta do ERP.' ] },
+  { v: 'v25', data: '26/11/2026 11:30', itens: [
+    'Etiquetas: sem a linha de IVA, logo, descrição e preço maiores, bloco amarelo com margem de 1 mm e cantos redondos, e o Volta passou para a direita, por cima do preço.' ] },
+  { v: 'v24', data: '26/11/2026 10:40', itens: [
+    'Etiquetas: por agora só preço por kg e por litro (alimentares). A linha de dose fica desligada; sem conteúdo o aviso é só informativo.' ] },
+  { v: 'v23', data: '24/11/2026 12:00', itens: [
+    'Etiquetas: artigos acrescentados pela pesquisa por nome já aparecem na lista e levam código de barras (escolhe-se o EAN válido da unidade).',
+    'Etiquetas: novo preço por dose / lavagem para detergentes e amaciadores (lido da descrição, ex. “65D”, “110 doses”; podes corrigir o número e escolher dose ou lavagem).' ] },
   { v: 'v22', data: '24/11/2026 02:30', itens: [
     'Novo separador Etiquetas: junta os artigos de uma guia (ou acrescenta artigos um a um), mostra a etiqueta de prateleira de 66 × 31,5 mm, deixa corrigir descrição, preço, conteúdo (preço por litro/kg tirado da descrição, a confirmar), Volta e caixa, e cria um PDF A4 com 27 etiquetas por folha.',
     'Os códigos de embalagem (caixas) dão etiquetas “Caixa de N unidades” com o preço da caixa e o preço de cada unidade.' ] },
