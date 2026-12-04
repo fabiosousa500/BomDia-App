@@ -425,9 +425,11 @@ function resolver(lido, usar, src) {
 }
 
 /* ---------- GS1-128: validade, lote e unidades da caixa ---------- */
-const VERSAO = 'v27', VERSAO_DATA = '27/11/2026 16:20';
+const VERSAO = 'v28', VERSAO_DATA = '03/12/2026 20:40';
 // Novidades de cada versão em relação à anterior (a mais recente primeiro). Acrescenta aqui a cada versão nova.
 const NOVIDADES = [
+  { v: 'v28', data: '03/12/2026 20:40', itens: [
+    'Corrigido o funcionamento sem internet (o ficheiro sw.js das versões v24 a v27 tinha ficado vazio).' ] },
   { v: 'v27', data: '27/11/2026 16:20', itens: [
     'Etiquetas: largura corrigida para 65 × 35 mm (3 × 8 por folha), com 7,5 mm de margem de cada lado e 5 mm em cima.' ] },
   { v: 'v26', data: '27/11/2026 16:00', itens: [
@@ -974,6 +976,7 @@ async function atualizarLista(manual) {
     const r = await fetch(LISTA_URL, { cache: 'no-cache' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const txt = decodificarCSV(await r.arrayBuffer());
+    if (/^\s*<(!doctype|html)/i.test(txt)) throw new Error('ficheiro inválido');   // nunca aceitar uma página HTML como lista
     const h = hashTexto(txt);
     if (artigos.length && h === (await kvGet('listaHash'))) {
       await kvSet('artigosData', Date.now()); infoArtigos(Date.now());
