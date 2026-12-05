@@ -39,6 +39,7 @@
   .item .t b{display:block;overflow:hidden;text-overflow:ellipsis}
   .item .q{font-size:20px;font-weight:bold;color:var(--az);min-width:48px;text-align:right}
   .item.click{cursor:pointer}
+  .item.novo{background:#fff4d6;border-left:6px solid var(--ye)}
   .chk{display:flex;gap:8px;align-items:center;font-size:15px;color:#222;margin:8px 0}
   .chk input{width:22px;height:22px}
   #cam{position:fixed;inset:0;background:#000;z-index:20;display:none;flex-direction:column}
@@ -46,6 +47,7 @@
   #cam video{flex:1;width:100%;object-fit:cover}
   #cam .mira{position:absolute;left:10%;right:10%;top:35%;height:22%;border:3px solid #4cf;border-radius:10px;box-shadow:0 0 0 999px #0005;pointer-events:none}
   #cam button{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);background:#fff;color:#000;padding:14px 28px}
+  #cam #cam-s{top:calc(16px + env(safe-area-inset-top));left:16px;bottom:auto;transform:none;font-size:26px;padding:10px 16px;border-radius:50%;z-index:2}
   #cam #cam-t{top:calc(16px + env(safe-area-inset-top));right:16px;bottom:auto;left:auto;transform:none;font-size:26px;padding:10px 16px;border-radius:50%;z-index:2}
   #toast{position:fixed;left:12px;right:12px;bottom:16px;background:#222;color:#fff;padding:12px;border-radius:8px;z-index:30;display:none;text-align:center}
   .stat{display:flex;gap:10px}
@@ -66,7 +68,6 @@
 <nav id="tabs">
   <button data-t="precos" class="on">💶 Preços</button>
   <button data-t="inv">📦 Guias/Inventário</button>
-  <button data-t="leit">📋 Leituras</button>
   <button data-t="fat">🧾 Faturas</button>
   <button data-t="etq">🏷 Etiquetas</button>
   <button data-t="art">⚙️ Artigos</button>
@@ -130,11 +131,11 @@
   <div class="stat" style="margin-top:10px">
     <div><b id="st-n">0</b>códigos</div><div><b id="st-q">0</b>unidades</div><div id="st-dbox" hidden><b id="st-d">0</b>depósito</div><div id="st-vbox" hidden><b id="st-v">0</b>taxa Volta</div>
   </div>
-</section>
-
-<!-- ============ LEITURAS ============ -->
-<section id="leit">
-  <div class="card" style="margin-top:0">
+  <div id="lt-tit" class="muted" style="margin:16px 0 4px;font-weight:bold">Últimas leituras</div>
+  <input type="search" id="lt-f" placeholder="Filtrar leituras" autocomplete="off" hidden style="margin:0 0 6px">
+  <div id="lt-list"></div>
+  <button class="sec" id="lt-mais" hidden style="width:100%;margin-top:8px"></button>
+  <div class="card" style="margin-top:14px">
     <label>Enviar o ficheiro .plt para (email)</label>
     <input type="text" id="ex-email" inputmode="email" placeholder="nome@exemplo.pt" autocomplete="email" autocapitalize="off">
     <button class="pri" id="ex-mail" style="width:100%">📧 Enviar por email</button>
@@ -143,8 +144,6 @@
       <button class="sec" id="ex-down">⬇️ Transferir</button>
     </div>
   </div>
-  <input type="search" id="lt-f" placeholder="Filtrar leituras" autocomplete="off" style="margin-top:10px">
-  <div id="lt-list"></div>
   <button class="red" id="lt-clear" style="width:100%;margin-top:14px">Apagar todas as leituras</button>
 </section>
 
@@ -184,7 +183,7 @@
   <div class="muted" id="ver" style="margin:18px 0 8px;text-align:center"></div>
 </section>
 
-<div id="cam"><video id="cam-v" playsinline muted></video><div class="mira"></div><button id="cam-t" hidden>🔦</button><button id="cam-x">Cancelar</button></div>
+<div id="cam"><video id="cam-v" playsinline muted></video><div class="mira"></div><button id="cam-t" hidden>🔦</button><button id="cam-s">🔊</button><button id="cam-x">Cancelar</button></div>
 <div id="toast"></div>
 <div class="loading" id="loading">A carregar artigos...</div>
 
@@ -425,9 +424,14 @@ function resolver(lido, usar, src) {
 }
 
 /* ---------- GS1-128: validade, lote e unidades da caixa ---------- */
-const VERSAO = 'v28', VERSAO_DATA = '03/12/2026 20:40';
+const VERSAO = 'v30', VERSAO_DATA = '04/12/2026 23:00';
 // Novidades de cada versão em relação à anterior (a mais recente primeiro). Acrescenta aqui a cada versão nova.
 const NOVIDADES = [
+  { v: 'v30', data: '04/12/2026 23:00', itens: [
+    'Guias/Inventário: o separador Leituras acabou. As últimas 15 leituras aparecem em baixo, da mais recente para a mais antiga (botão Ver todas). A última linha picada fica destacada.',
+    'Artigo novo: a quantidade aparece com 1 já selecionado.' ] },
+  { v: 'v29', data: '04/12/2026 21:00', itens: [
+    'Câmara: som ao ler um código. Bip agudo = artigo conhecido; dois tons graves = artigo desconhecido. Botão 🔊 no canto do ecrã da câmara para ligar/desligar.' ] },
   { v: 'v28', data: '03/12/2026 20:40', itens: [
     'Corrigido o funcionamento sem internet (o ficheiro sw.js das versões v24 a v27 tinha ficado vazio).' ] },
   { v: 'v27', data: '27/11/2026 16:20', itens: [
@@ -536,6 +540,33 @@ function infoGS1(gs) {
 const limiteDias = () => { const n = parseInt($('#iv-dias').value, 10); return isNaN(n) ? 30 : n; };
 
 /* ---------- câmara ---------- */
+// sons: bip agudo = artigo conhecido; dois tons graves = artigo desconhecido (gerados no momento, sem ficheiros)
+let somLigado = true, audioCtx = null;
+kvGet('som').then(v => { if (v === false) somLigado = false; }).catch(() => { });
+function audioPronto() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch (e) { }
+}
+function tom(freq, ini, dur, tipo, vol) {
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t0 = audioCtx.currentTime + ini;
+  o.type = tipo; o.frequency.value = freq; o.connect(g); g.connect(audioCtx.destination);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.start(t0); o.stop(t0 + dur + 0.02);
+}
+function bip(conhecido) {
+  if (!somLigado) return;
+  audioPronto(); if (!audioCtx) return;
+  try {
+    if (conhecido) tom(2200, 0, 0.11, 'sine', 0.5);
+    else { tom(330, 0, 0.22, 'square', 0.35); tom(220, 0.27, 0.32, 'square', 0.35); }
+  } catch (e) { }
+}
+function codigoConhecido(raw) {
+  const t = limpar(raw), bal = parseBalanca(t);
+  return !!(bal ? (bal.ab || lookup(bal.art)) : (lookup(t) || lookup(converter(t))));
+}
 let camStream = null, camTimer = null;
 function lerCodigo() {
   return new Promise(async resolve => {
@@ -547,6 +578,9 @@ function lerCodigo() {
       v.srcObject = null; ov.classList.remove('on'); resolve(val);
     };
     $('#cam-x').onclick = () => fim(null);
+    audioPronto();
+    const sb = $('#cam-s'); sb.textContent = somLigado ? '🔊' : '🔇';
+    sb.onclick = () => { somLigado = !somLigado; sb.textContent = somLigado ? '🔊' : '🔇'; kvSet('som', somLigado).catch(() => { }); if (somLigado) bip(true); };
     const tb = $('#cam-t'); tb.hidden = true; tb.style.background = '#fff'; let tOn = false;
     try {
       camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -572,7 +606,7 @@ function lerCodigo() {
     let busy = false;
     camTimer = setInterval(async () => {
       if (busy || v.readyState < 2) return; busy = true;
-      try { const r = await det.detect(v); if (r.length) { if (navigator.vibrate) navigator.vibrate(60); fim(r[0].rawValue); } } catch (e) { }
+      try { const r = await det.detect(v); if (r.length) { const cod = r[0].rawValue, ok = codigoConhecido(cod); if (navigator.vibrate) navigator.vibrate(ok ? 60 : [120, 80, 120]); bip(ok); fim(cod); } } catch (e) { }
       busy = false;
     }, 150);
   });
@@ -596,8 +630,8 @@ function dlg(msg, valor) {
 function irPara(t) {
   document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === t));
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-  $('#doc-bar').hidden = !(t === 'inv' || t === 'leit');
-  if (t === 'leit') renderLeituras();
+  $('#doc-bar').hidden = t !== 'inv';
+  if (t === 'inv') renderLeituras();
   if (t === 'fat') ftAbrirSeparador();
   if (t === 'etq') etqAbrir();
   window.scrollTo(0, 0);
@@ -741,7 +775,7 @@ function atualizarPainel(manterQtd) {
   $('#iv-save').textContent = ex ? (cur.entry ? '✏️ Alterar esta linha' : '✏️ Alterar a última linha') : 'Guardar';
   $('#iv-add').hidden = !ex; $('#iv-new').hidden = !ex;
   $('#iv-usar').checked = cur.usar;
-  if (!manterQtd) $('#iv-qtd').value = cur.balq ? (cur.balq.kg != null ? fmtQ(cur.balq.kg) : '') : (cur.gs && cur.gs.unid != null ? fmtQ(cur.gs.unid) : (ex ? fmtQ(ex.qtd) : ''));
+  if (!manterQtd) $('#iv-qtd').value = cur.balq ? (cur.balq.kg != null ? fmtQ(cur.balq.kg) : '') : (cur.gs && cur.gs.unid != null ? fmtQ(cur.gs.unid) : (ex ? fmtQ(ex.qtd) : '1'));
   mostrarDep();
 }
 function ivAbrir(raw, entry) {
@@ -763,14 +797,15 @@ async function ivGuardar(modo) {
   if (isNaN(q) || q < 0) { toast('Escreve uma quantidade válida.'); return; }
   const ex = cur.ex, val = cur.gs && cur.gs.dt ? isoData(cur.gs.dt) : null;
   let qtd = q;
-  if (modo === 'nova' || !ex) leit.push({ id: novoId(), lido: cur.lido, usar: cur.usar, final: cur.final, desc: cur.desc, qtd, val, t: Date.now() });
+  if (modo === 'nova' || !ex) { const nl = { id: novoId(), lido: cur.lido, usar: cur.usar, final: cur.final, desc: cur.desc, qtd, val, t: Date.now() }; leit.push(nl); ltUltimo = nl.id; }
   else {
+    ltUltimo = ex.id;
     qtd = modo === 'somar' ? ex.qtd + q : q;
     Object.assign(ex, { lido: cur.lido, usar: cur.usar, final: cur.final, desc: cur.desc, qtd, t: Date.now() });
     if (val) ex.val = val;
   }
   const nome = cur.desc || cur.final;
-  ivFechar(); resumo();
+  ivFechar(); resumo(); renderLeituras();
   toast('✔ ' + nome + ': ' + fmtQ(qtd) + (modo === 'nova' && ex ? ' (nova linha)' : ''));
   const gravar = salvarLeit();
   if ($('#iv-cont').checked) ivCamera(); else $('#iv-in').focus();
@@ -829,15 +864,22 @@ $('#iv-arm').addEventListener('change', e => { const d = docAtual(); if (d) { d.
 
 /* ---------- LEITURAS e exportação ---------- */
 function precoDe(l) { const a = lookup(l.final); return a && a.preco ? fmtPreco(a.preco) + (a.dep > 0 ? ' · ♻️ ' + eur(a.dep * l.qtd) : '') : ''; }
+let ltTodas = false, ltUltimo = null;   // ltUltimo: id da linha picada mais recentemente (fica destacada até picares outro artigo)
 function renderLeituras() {
   const f = norm($('#lt-f').value);
-  const lista = leit.slice().sort((a, b) => b.t - a.t).filter(l => !f || norm(l.desc + ' ' + l.final + ' ' + l.lido).includes(f));
-  $('#lt-list').innerHTML = lista.length ? lista.slice(0, 500).map(l =>
-    '<div class="item click" data-l="' + esc(l.id) + '"><div class="t"><b>' + (l.desc ? esc(l.desc) : '<span style="color:var(--er)">FORA DA LISTA</span>') + '</b><span class="muted">' + esc(l.final) + (isVolta(l.final) ? ' · ♻️' : '') + (l.val ? ' · val. ' + fmtData(new Date(l.val + 'T00:00:00')) : '') + '</span></div>' +
+  const todas = leit.slice().sort((a, b) => b.t - a.t);
+  const lista = todas.filter(l => !f || norm(l.desc + ' ' + l.final + ' ' + l.lido).includes(f));
+  const ver = (ltTodas || f) ? lista.slice(0, 500) : lista.slice(0, 15);
+  $('#lt-f').hidden = !ltTodas;
+  $('#lt-tit').textContent = ltTodas ? 'Todas as leituras (' + todas.length + ')' : (todas.length > 15 ? 'Últimas 15 leituras' : 'Leituras (' + todas.length + ')');
+  const mais = $('#lt-mais'); mais.hidden = todas.length <= 15; mais.textContent = ltTodas ? 'Ver só as últimas 15' : 'Ver todas (' + todas.length + ')';
+  $('#lt-list').innerHTML = ver.length ? ver.map(l =>
+    '<div class="item click' + (l.id === ltUltimo ? ' novo' : '') + '" data-l="' + esc(l.id) + '"><div class="t"><b>' + (l.desc ? esc(l.desc) : '<span style="color:var(--er)">FORA DA LISTA</span>') + '</b><span class="muted">' + esc(l.final) + (isVolta(l.final) ? ' · ♻️' : '') + (l.val ? ' · val. ' + fmtData(new Date(l.val + 'T00:00:00')) : '') + '</span></div>' +
     '<div class="q">' + fmtQ(l.qtd) + (precoDe(l) ? '<small class="muted" style="display:block;font-size:12px;font-weight:normal">' + esc(precoDe(l)) + '</small>' : '') + '</div><button class="red" data-del="' + esc(l.id) + '">✕</button></div>').join('') +
-    (lista.length > 500 ? '<div class="muted" style="padding:8px">A mostrar 500 de ' + lista.length + '. Usa o filtro.</div>' : '')
+    (ltTodas && lista.length > 500 ? '<div class="muted" style="padding:8px">A mostrar 500 de ' + lista.length + '. Usa o filtro.</div>' : '')
     : '<div class="muted" style="padding:12px">Sem leituras.</div>';
 }
+$('#lt-mais').addEventListener('click', () => { ltTodas = !ltTodas; if (!ltTodas) $('#lt-f').value = ''; renderLeituras(); });
 $('#lt-f').addEventListener('input', renderLeituras);
 $('#lt-list').addEventListener('click', async e => {
   const del = e.target.closest('[data-del]');
