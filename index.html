@@ -39,6 +39,13 @@
   .item .t b{display:block;overflow:hidden;text-overflow:ellipsis}
   .item .q{font-size:20px;font-weight:bold;color:var(--az);min-width:48px;text-align:right}
   .item.click{cursor:pointer}
+  .item.ord{gap:6px;padding:8px 8px}
+  .item.ord .mv{display:flex;flex-direction:column;gap:3px}
+  .item.ord .mv button,.item.ord>button{padding:3px 8px;font-size:14px;line-height:1.2;min-width:0}
+  .item.ord .q{font-size:17px;min-width:30px}
+  .item.ord .q small{display:none}
+  .item .n{color:var(--cz);font-size:12px;min-width:22px}
+  .item.alvo{background:#e8f1ff}
   .item.novo{background:#fff4d6;border-left:6px solid var(--ye)}
   .chk{display:flex;gap:8px;align-items:center;font-size:15px;color:#222;margin:8px 0}
   .chk input{width:22px;height:22px}
@@ -132,6 +139,8 @@
     <div><b id="st-n">0</b>códigos</div><div><b id="st-q">0</b>unidades</div><div id="st-dbox" hidden><b id="st-d">0</b>depósito</div><div id="st-vbox" hidden><b id="st-v">0</b>taxa Volta</div>
   </div>
   <div id="lt-tit" class="muted" style="margin:16px 0 4px;font-weight:bold">Últimas leituras</div>
+  <button class="sec" id="lt-ord" style="width:100%;margin-bottom:6px">↕ Ordem do ficheiro (mudar posições)</button>
+  <div id="lt-mv" class="warn" hidden></div>
   <input type="search" id="lt-f" placeholder="Filtrar leituras" autocomplete="off" hidden style="margin:0 0 6px">
   <div id="lt-list"></div>
   <button class="sec" id="lt-mais" hidden style="width:100%;margin-top:8px"></button>
@@ -424,9 +433,13 @@ function resolver(lido, usar, src) {
 }
 
 /* ---------- GS1-128: validade, lote e unidades da caixa ---------- */
-const VERSAO = 'v30', VERSAO_DATA = '04/12/2026 23:00';
+const VERSAO = 'v32', VERSAO_DATA = '05/12/2026 22:00';
 // Novidades de cada versão em relação à anterior (a mais recente primeiro). Acrescenta aqui a cada versão nova.
 const NOVIDADES = [
+  { v: 'v32', data: '05/12/2026 22:00', itens: [
+    'Guias/Inventário: o .plt já não junta linhas. Cada linha da guia sai separada, pela ordem do ficheiro; «Somar à linha» continua a somar na mesma linha e «Nova linha» sai como linha separada.' ] },
+  { v: 'v31', data: '05/12/2026 21:00', itens: [
+    'Guias/Inventário: botão «Ordem do ficheiro». Mostra as linhas pela ordem em que saem no .plt, com ▲ ▼ para subir/descer e «⇄» para mover um artigo para depois de outro.' ] },
   { v: 'v30', data: '04/12/2026 23:00', itens: [
     'Guias/Inventário: o separador Leituras acabou. As últimas 15 leituras aparecem em baixo, da mais recente para a mais antiga (botão Ver todas). A última linha picada fica destacada.',
     'Artigo novo: a quantidade aparece com 1 já selecionado.' ] },
@@ -864,27 +877,72 @@ $('#iv-arm').addEventListener('change', e => { const d = docAtual(); if (d) { d.
 
 /* ---------- LEITURAS e exportação ---------- */
 function precoDe(l) { const a = lookup(l.final); return a && a.preco ? fmtPreco(a.preco) + (a.dep > 0 ? ' · ♻️ ' + eur(a.dep * l.qtd) : '') : ''; }
-let ltTodas = false, ltUltimo = null;   // ltUltimo: id da linha picada mais recentemente (fica destacada até picares outro artigo)
+let ltTodas = false, ltUltimo = null, ltOrdem = false, ltMover = null;   // ltUltimo: linha picada mais recentemente (destacada); ltOrdem: vista pela ordem do ficheiro; ltMover: id da linha a mudar de posição
 function renderLeituras() {
   const f = norm($('#lt-f').value);
   const todas = leit.slice().sort((a, b) => b.t - a.t);
-  const lista = todas.filter(l => !f || norm(l.desc + ' ' + l.final + ' ' + l.lido).includes(f));
-  const ver = (ltTodas || f) ? lista.slice(0, 500) : lista.slice(0, 15);
-  $('#lt-f').hidden = !ltTodas;
-  $('#lt-tit').textContent = ltTodas ? 'Todas as leituras (' + todas.length + ')' : (todas.length > 15 ? 'Últimas 15 leituras' : 'Leituras (' + todas.length + ')');
-  const mais = $('#lt-mais'); mais.hidden = todas.length <= 15; mais.textContent = ltTodas ? 'Ver só as últimas 15' : 'Ver todas (' + todas.length + ')';
-  $('#lt-list').innerHTML = ver.length ? ver.map(l =>
-    '<div class="item click' + (l.id === ltUltimo ? ' novo' : '') + '" data-l="' + esc(l.id) + '"><div class="t"><b>' + (l.desc ? esc(l.desc) : '<span style="color:var(--er)">FORA DA LISTA</span>') + '</b><span class="muted">' + esc(l.final) + (isVolta(l.final) ? ' · ♻️' : '') + (l.val ? ' · val. ' + fmtData(new Date(l.val + 'T00:00:00')) : '') + '</span></div>' +
-    '<div class="q">' + fmtQ(l.qtd) + (precoDe(l) ? '<small class="muted" style="display:block;font-size:12px;font-weight:normal">' + esc(precoDe(l)) + '</small>' : '') + '</div><button class="red" data-del="' + esc(l.id) + '">✕</button></div>').join('') +
-    (ltTodas && lista.length > 500 ? '<div class="muted" style="padding:8px">A mostrar 500 de ' + lista.length + '. Usa o filtro.</div>' : '')
-    : '<div class="muted" style="padding:12px">Sem leituras.</div>';
+  const mover = ltMover && leit.find(l => l.id === ltMover);
+  if (!mover) ltMover = null;
+  $('#lt-ord').textContent = ltOrdem ? '⏱ Voltar às últimas leituras' : '↕ Ordem do ficheiro (mudar posições)';
+  $('#lt-mv').hidden = !ltMover;
+  if (ltMover) $('#lt-mv').innerHTML = 'A mover: <b>' + esc(mover.desc || mover.final) + '</b><br>Toca em <b>«Colocar aqui»</b> na linha DEPOIS da qual queres este artigo. <button class="sec" id="lt-mv-x" style="margin-top:6px">Cancelar</button>';
+  let ver, tit;
+  if (ltOrdem) {
+    const pos = new Map(); leit.forEach((l, i) => pos.set(l.id, i + 1));
+    const lista = leit.filter(l => !f || norm(l.desc + ' ' + l.final + ' ' + l.lido).includes(f));
+    ver = lista.map(l => ({ l, n: pos.get(l.id) }));
+    tit = 'Ordem do ficheiro .plt (' + leit.length + ' linhas)';
+  } else {
+    const lista = todas.filter(l => !f || norm(l.desc + ' ' + l.final + ' ' + l.lido).includes(f));
+    ver = ((ltTodas || f) ? lista.slice(0, 500) : lista.slice(0, 15)).map(l => ({ l }));
+    tit = ltTodas ? 'Todas as leituras (' + todas.length + ')' : (todas.length > 15 ? 'Últimas 15 leituras' : 'Leituras (' + todas.length + ')');
+  }
+  $('#lt-f').hidden = !(ltTodas || ltOrdem);
+  $('#lt-tit').textContent = tit;
+  const mais = $('#lt-mais'); mais.hidden = ltOrdem || todas.length <= 15; mais.textContent = ltTodas ? 'Ver só as últimas 15' : 'Ver todas (' + todas.length + ')';
+  const cab = ltMover ? '<div class="item click alvo" data-after="">⬆ Colocar no início</div>' : '';
+  $('#lt-list').innerHTML = cab + (ver.length ? ver.map(({ l, n }) => {
+    const base = '<div class="t"><b>' + (l.desc ? esc(l.desc) : '<span style="color:var(--er)">FORA DA LISTA</span>') + '</b><span class="muted">' + esc(l.final) + (isVolta(l.final) ? ' · ♻️' : '') + (l.val ? ' · val. ' + fmtData(new Date(l.val + 'T00:00:00')) : '') + '</span></div>' +
+      '<div class="q">' + fmtQ(l.qtd) + (precoDe(l) ? '<small class="muted" style="display:block;font-size:12px;font-weight:normal">' + esc(precoDe(l)) + '</small>' : '') + '</div>';
+    if (ltOrdem) {
+      const eu = l.id === ltMover;
+      return '<div class="item ord' + (ltMover && !eu ? ' alvo' : '') + (l.id === ltUltimo ? ' novo' : '') + '" data-l="' + esc(l.id) + '"><div class="n">' + n + '</div>' + base +
+        (ltMover ? (eu ? '<span class="muted">a mover</span>' : '<button class="pri" data-after="' + esc(l.id) + '">Colocar aqui</button>')
+          : '<div class="mv"><button class="sec" data-up="' + esc(l.id) + '">▲</button><button class="sec" data-dn="' + esc(l.id) + '">▼</button></div><button class="sec" data-mv="' + esc(l.id) + '">⇄</button><button class="red" data-del="' + esc(l.id) + '">✕</button>') + '</div>';
+    }
+    return '<div class="item click' + (l.id === ltUltimo ? ' novo' : '') + '" data-l="' + esc(l.id) + '">' + base + '<button class="red" data-del="' + esc(l.id) + '">✕</button></div>';
+  }).join('') : '<div class="muted" style="padding:12px">Sem leituras.</div>') +
+    (!ltOrdem && ltTodas && todas.length > 500 && !f ? '<div class="muted" style="padding:8px">A mostrar 500 de ' + todas.length + '. Usa o filtro.</div>' : '');
+}
+$('#lt-ord').addEventListener('click', () => { ltOrdem = !ltOrdem; ltMover = null; if (!ltOrdem) { ltTodas = false; $('#lt-f').value = ''; } renderLeituras(); });
+$('#lt-mv').addEventListener('click', e => { if (e.target.id === 'lt-mv-x') { ltMover = null; renderLeituras(); } });
+async function ltMoverPara(id, depoisDe) {   // depoisDe: id da linha anterior, ou '' para o início
+  const i = leit.findIndex(l => l.id === id); if (i < 0) return;
+  const [x] = leit.splice(i, 1);
+  const j = depoisDe ? leit.findIndex(l => l.id === depoisDe) : -1;
+  leit.splice(j + 1, 0, x);
+  ltUltimo = x.id; ltMover = null;
+  await salvarLeit(); renderLeituras();
 }
 $('#lt-mais').addEventListener('click', () => { ltTodas = !ltTodas; if (!ltTodas) $('#lt-f').value = ''; renderLeituras(); });
 $('#lt-f').addEventListener('input', renderLeituras);
 $('#lt-list').addEventListener('click', async e => {
-  const del = e.target.closest('[data-del]');
-  if (del) { e.stopPropagation(); leit = leit.filter(l => l.id !== del.dataset.del); await salvarLeit(); resumo(); renderLeituras(); return; }
-  const it = e.target.closest('.item'); if (it) { const ent = leit.find(l => l.id === it.dataset.l); if (ent) ivAbrir(ent.lido, ent); }
+  const t = e.target.closest('[data-up],[data-dn],[data-mv],[data-after],[data-del]');
+  if (t && t.hasAttribute('data-after')) { e.stopPropagation(); if (ltMover) await ltMoverPara(ltMover, t.dataset.after); return; }
+  if (t && (t.dataset.up || t.dataset.dn)) {
+    e.stopPropagation();
+    const id = t.dataset.up || t.dataset.dn, i = leit.findIndex(l => l.id === id), k = t.dataset.up ? i - 1 : i + 1;
+    if (i < 0 || k < 0 || k >= leit.length) return;
+    [leit[i], leit[k]] = [leit[k], leit[i]]; ltUltimo = id; await salvarLeit(); renderLeituras();
+    const el = $('#lt-list [data-l="' + CSS.escape(id) + '"]'); if (el) el.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  if (t && t.dataset.mv) { e.stopPropagation(); ltMover = t.dataset.mv; renderLeituras(); $('#lt-mv').scrollIntoView({ block: 'nearest' }); return; }
+  const del = t && t.dataset.del;
+  if (del) { e.stopPropagation(); leit = leit.filter(l => l.id !== del); await salvarLeit(); resumo(); renderLeituras(); return; }
+  const it = e.target.closest('.item'); if (!it || !it.dataset.l) return;
+  if (ltMover) { await ltMoverPara(ltMover, it.dataset.l); return; }
+  const ent = leit.find(l => l.id === it.dataset.l); if (ent) ivAbrir(ent.lido, ent);
 });
 $('#lt-clear').addEventListener('click', async () => {
   if (!leit.length) return;
@@ -893,12 +951,16 @@ $('#lt-clear').addEventListener('click', async () => {
 });
 
 function construirPlt(arm) {
-  const m = new Map();
-  leit.forEach(l => m.set(l.final, (m.get(l.final) || 0) + l.qtd));
+  // uma linha no .plt por cada linha da guia, pela ordem do ficheiro; só as quantidades da linha são somadas («Somar à linha»).
+  // «Nova linha» de um artigo já picado sai como linha separada.
   const tv = taxaTotal();
-  if (tv > 0) { const prev = m.get(codTaxa) || 0; m.delete(codTaxa); m.set(codTaxa, prev + tv); }   // taxa Volta: sempre a última linha
+  let extraTaxa = 0;
   const linhas = [];
-  m.forEach((q, cod) => linhas.push(cod + '|' + arm + '|||' + String(Math.round(q * 1000) / 1000)));
+  leit.forEach(l => {
+    if (tv > 0 && l.final === codTaxa) { extraTaxa += l.qtd; return; }   // a taxa Volta sai numa só linha, a última
+    linhas.push(l.final + '|' + arm + '|||' + String(Math.round(l.qtd * 1000) / 1000));
+  });
+  if (tv > 0) linhas.push(codTaxa + '|' + arm + '|||' + String(Math.round((extraTaxa + tv) * 1000) / 1000));
   return linhas.length ? linhas.join('\r\n') + '\r\n' : '';
 }
 function nomePlt(arm, nomeDoc) {
