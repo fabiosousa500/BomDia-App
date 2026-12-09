@@ -1,0 +1,15 @@
+# Gera ../pos.html a partir de pos_template.html + pos_main.js + partes partilhadas de ../index.html
+# Uso:  python3 build/assemble.py   (a partir da raiz do repositório)
+import os
+B=os.path.dirname(os.path.abspath(__file__)); R=os.path.dirname(B)
+t=open(os.path.join(B,'pos_template.html'),encoding='utf-8').read()
+m=open(os.path.join(B,'pos_main.js'),encoding='utf-8').read()
+s=open(os.path.join(R,'index.html'),encoding='utf-8').read()
+a=s.index("const $ = s =>"); b=s.index("/* ---------- conversão ITF-14")
+c=s.index("function limpar(raw)"); e=s.index("/* ---------- etiquetas de balança")
+f=s.index("let voltaSet = new Set()"); f=s.rindex("\n//",e,f)
+k=s.index("/* ---------- câmara ---------- */")
+g=s.index("/* ---------- janelas da app"); h=s.index("/* ---------- separadores")
+t=t.replace('/*__SHARED__*/',s[a:b]).replace('/*__CONV__*/',s[c:e]).replace('/*__BAL__*/',s[e:f]).replace('/*__CAM__*/',s[k:g]).replace('/*__DLG__*/',s[g:h]).replace('/*__POS__*/',m)
+open(os.path.join(R,'pos.html'),'w',encoding='utf-8').write(t)
+print('pos.html gerado')

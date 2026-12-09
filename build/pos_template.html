@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>POS de emergência · Bom Dia São Jorge</title>
+<link rel="icon" href="icon-192.png">
+<style>
+  :root{--ye:#FEC400;--bk:#000;--az:#0b3d91;--cz:#667;--er:#b00020;--ok:#1b6b2f;--am:#fff3cd}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif;background:#eef0f4;color:#111}
+  header{background:#000;color:var(--ye);display:flex;align-items:center;gap:16px;padding:8px 16px}
+  header img{height:38px}
+  header b{font-size:18px;color:#fff}
+  header small{color:#d9b100}
+  header{flex-wrap:wrap}
+  nav{display:flex;background:#fff;border-bottom:1px solid #ccd}
+  nav button{flex:0 0 auto;background:none;border:0;border-bottom:4px solid transparent;padding:12px 22px;font-size:16px;cursor:pointer}
+  nav button.on{border-color:var(--ye);font-weight:bold}
+  button{font-size:16px;border:0;border-radius:8px;padding:10px 14px;cursor:pointer}
+  button.pri{background:var(--ye);color:#111;font-weight:bold}
+  button.sec{background:#e3e7ee;color:#222}
+  button.red{background:#fde7e7;color:var(--er)}
+  button:disabled{opacity:.5}
+  input,select{font-size:17px;padding:9px;border:1px solid #bbb;border-radius:8px;background:#fff;font-family:inherit}
+  label{font-size:13px;color:var(--cz);display:block;margin-top:8px}
+  section{display:none;padding:12px 16px}
+  section.on{display:block}
+  .grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  .card{background:#fff;border-radius:10px;padding:14px;box-shadow:0 1px 3px #0002}
+  #cod{width:100%;font-size:24px;padding:12px;border:2px solid var(--ye)}
+  table{width:100%;border-collapse:collapse;background:#fff}
+  th{font-size:12px;color:var(--cz);text-align:left;padding:6px;border-bottom:2px solid #ddd}
+  td{padding:5px 6px;border-bottom:1px solid #eee;vertical-align:middle}
+  td input[type=text]{width:90px;text-align:right;padding:6px}
+  td .desc{font-weight:bold}
+  td .cd{font-size:12px;color:var(--cz)}
+  tr.flash{background:#fff7d6}
+  .num{text-align:right}
+  .tot{font-size:40px;font-weight:bold;color:var(--az);text-align:right}
+  .linha{display:flex;justify-content:space-between;padding:3px 0}
+  .troco{font-size:30px;font-weight:bold;color:var(--ok);text-align:right}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  .row>*{flex:1}
+  .muted{color:var(--cz);font-size:14px}
+  .bad{background:#fde7e7;color:var(--er);padding:8px;border-radius:6px;font-weight:bold}
+  #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;background:#222;color:#fff;padding:12px 18px;border-radius:8px;z-index:90;display:none}
+  .modal{position:fixed;inset:0;background:#000a;z-index:60;display:none;align-items:center;justify-content:center;padding:20px}
+  .modal.on{display:flex}
+  .modal .box{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:560px;max-height:90vh;overflow:auto;border-top:6px solid var(--ye)}
+  .modal h3{margin:0 0 8px}
+  #pq-res .it{display:flex;justify-content:space-between;gap:10px;padding:9px;border-bottom:1px solid #eee;cursor:pointer}
+  #pq-res .it.sel,#pq-res .it:hover{background:#fff3cd}
+  #dlg p{white-space:pre-wrap}
+  .loading{position:fixed;inset:0;background:#fffc;z-index:95;display:none;align-items:center;justify-content:center;font-size:20px}
+  .cancelada{color:var(--er);text-decoration:line-through}
+  [hidden]{display:none!important}
+  /* câmara (igual à app) */
+  #cam{position:fixed;inset:0;background:#000;z-index:80;display:none;flex-direction:column}
+  #cam.on{display:flex}
+  #cam video{flex:1;width:100%;object-fit:cover}
+  #cam .mira{position:absolute;left:10%;right:10%;top:35%;height:22%;border:3px solid #4cf;border-radius:10px;box-shadow:0 0 0 999px #0005;pointer-events:none}
+  #cam button{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);background:#fff;color:#000;padding:14px 28px}
+  #cam #cam-s{top:calc(16px + env(safe-area-inset-top));left:16px;bottom:auto;transform:none;font-size:26px;padding:10px 16px;border-radius:50%;z-index:2}
+  #cam #cam-t{top:calc(16px + env(safe-area-inset-top));right:16px;bottom:auto;left:auto;transform:none;font-size:26px;padding:10px 16px;border-radius:50%;z-index:2}
+  #toast{pointer-events:none}
+  body.camon #toast{top:calc(84px + env(safe-area-inset-top));bottom:auto}
+  #b-cam,#barra,#pag-x{display:none}
+  /* ---------- telemóvel: tudo se adapta sozinho ---------- */
+  @media (max-width:700px){
+    header{padding:6px 10px;gap:8px} header img{height:28px} header b{font-size:15px} header small{font-size:11px;width:100%}
+    nav button{padding:10px 12px;font-size:15px;flex:1}
+    section{padding:8px 8px 96px}
+    .tecla,.ajuda-pc{display:none}
+    #b-cam{display:block;flex:1 1 100%!important;font-size:19px;padding:14px;order:-1}
+    #cod{font-size:18px;padding:10px}
+    #venda .row:first-child>*{flex:1 1 auto}
+    #venda table thead{display:none}
+    #venda table,#venda tbody{display:block}
+    #lin tr{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:4px 8px;padding:10px;border-bottom:1px solid #e3e3e3;align-items:end}
+    #lin td{border:0;padding:0}
+    #lin td:nth-child(1){grid-column:1/-1}
+    #lin td:nth-child(2)::before{content:'Qtd'} #lin td:nth-child(3)::before{content:'Preço'} #lin td:nth-child(4)::before{content:'Total'}
+    #lin td:nth-child(2)::before,#lin td:nth-child(3)::before,#lin td:nth-child(4)::before{display:block;font-size:11px;color:var(--cz);text-align:left}
+    #lin td input[type=text]{width:100%;font-size:18px;padding:8px}
+    #lin td:nth-child(5){grid-column:1/4;grid-row:3;font-size:14px}
+    #lin td:nth-child(5) input{transform:scale(1.4);margin:6px 8px 6px 4px}
+    #lin td:nth-child(5):not(:empty)::after{content:'Tem taxa Volta';color:var(--cz)}
+    #lin td:nth-child(6){grid-column:4;grid-row:2}
+    #lin td:nth-child(6) button{padding:12px 14px;font-size:18px}
+    #lin tr[style*="f6f7fa"]{padding-left:22px}
+    /* pagamento: folha que sobe do fundo */
+    #pagbox{position:fixed;left:0;right:0;bottom:0;z-index:55;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;box-shadow:0 -6px 24px #0004;transform:translateY(105%);transition:transform .2s;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+    #pagbox.aberto{transform:none}
+    #pag-x{display:block;width:100%;margin-bottom:6px}
+    #barra{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:50;background:#000;color:#fff;align-items:center;gap:10px;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+    #barra .bt{flex:1;font-size:26px;font-weight:bold;color:var(--ye)} #barra .bt small{display:block;font-size:12px;color:#ccc;font-weight:normal}
+    #barra button{font-size:19px;padding:14px 18px}
+    .modal{padding:0}
+    .modal .box{max-width:none;max-height:100vh;height:100%;border-radius:0}
+    #vendas .row>div{flex:1 1 100%!important} #vendas .row button{flex:1 1 100%!important}
+    #b-pasta{font-size:12px!important}
+  }
+  @media print{
+    body.rec-aberto > *:not(#recibo){display:none!important}
+    body.rec-aberto #recibo{position:static;background:#fff;display:block;padding:0}
+    body.rec-aberto #recibo .box{border:0;max-width:none;box-shadow:none}
+    body.rec-aberto #recibo .nao-imprimir{display:none}
+  }
+</style>
+</head>
+<body>
+<header><img src="logo.png" alt="Bom Dia São Jorge"><b>POS de emergência</b><button id="b-pasta" class="sec" style="margin-left:auto;background:#222;font-size:13px;padding:6px 10px">💾</button><small id="hd-info" style="margin-left:0">sem artigos carregados</small></header>
+<nav>
+  <button data-t="venda" class="on">🛒 Venda</button>
+  <button data-t="vendas">📋 Vendas guardadas</button>
+</nav>
+
+<section id="venda" class="on">
+ <div class="grid">
+  <div>
+    <div class="row" style="margin-bottom:10px">
+      <button class="pri" id="b-cam">📷 Ler código</button>
+      <input type="text" id="cod" placeholder="Bipa o código, ou escreve código / nome e Enter" autocomplete="off" autocapitalize="off" style="flex:5">
+      <button class="sec" id="b-pesq" style="flex:1">🔍 Pesquisar<span class="tecla"> (F2)</span></button>
+      <button class="sec" id="b-livre" style="flex:1">➕ Artigo livre</button>
+    </div>
+    <div class="card" style="padding:0;overflow:auto">
+      <table>
+        <thead><tr><th>Artigo</th><th class="num">Qtd</th><th class="num">Preço</th><th class="num">Total</th><th title="Artigo com taxa Volta">♻️</th><th></th></tr></thead>
+        <tbody id="lin"></tbody>
+      </table>
+      <div id="vazio" class="muted" style="padding:20px;text-align:center">Sem artigos. Bipa um código para começar.</div>
+    </div>
+    <p class="muted ajuda-pc">Enter no código adiciona o artigo; Enter na quantidade volta ao código. Cada leitura cria uma linha nova, mesmo que o artigo já esteja na venda. A taxa Volta e outras taxas aparecem numa linha logo abaixo do artigo.</p>
+  </div>
+
+  <div class="card" id="pagbox">
+    <button class="sec" id="pag-x">⌄ Voltar aos artigos</button>
+    <div class="linha"><span>Subtotal</span><b id="t-sub">0,00 €</b></div>
+    <div class="tot" id="t-total">0,00 €</div>
+
+    <label>Pagamento</label>
+    <select id="pag" style="width:100%"><option>Dinheiro</option><option>Cartão multibanco</option><option>Cheque</option></select>
+    <div id="bx-din">
+      <label>Valor recebido (€)</label>
+      <input type="text" id="rec" inputmode="decimal" style="width:100%" autocomplete="off">
+      <div class="linha" style="margin-top:6px"><span>Troco</span></div>
+      <div class="troco" id="troco">0,00 €</div>
+    </div>
+    <label>Número do cartão de cliente</label>
+    <input type="text" id="cartao" style="width:100%" autocomplete="off">
+    <label>Tipo de documento</label>
+    <select id="doc" style="width:100%"><option>Fatura simplificada</option><option>Fatura</option><option>Fatura recibo</option><option>Guia</option></select>
+    <label>Observações (nome do cliente ou contribuinte)</label>
+    <input type="text" id="obs" style="width:100%" autocomplete="off">
+    <div class="row" style="margin-top:14px">
+      <button class="red" id="b-canc">Cancelar venda</button>
+      <button class="pri" id="b-fim" style="flex:2;font-size:20px;padding:14px">Finalizar<span class="tecla"> (F9)</span></button>
+    </div>
+  </div>
+ </div>
+ <div id="barra"><div class="bt"><small id="barra-n">0 artigos</small><span id="barra-t">0,00 €</span></div><button class="pri" id="b-pagar">💶 Pagar</button></div>
+</section>
+
+<section id="vendas">
+  <div class="row" style="align-items:end;margin-bottom:10px">
+    <div style="flex:0 0 200px"><label>Dia</label><input type="date" id="vd-dia" style="width:100%"></div>
+    <button class="pri" id="vd-exp-dia" style="flex:0 0 auto">📥 Exportar o dia (Excel)</button>
+    <button class="sec" id="vd-exp-tudo" style="flex:0 0 auto">📥 Exportar todas (Excel)</button>
+    <span class="muted" style="flex:2" id="vd-info"></span>
+  </div>
+  <div class="card" style="padding:0;overflow:auto">
+    <table><thead><tr><th>N.º</th><th>Hora</th><th>Documento</th><th>Pagamento</th><th class="num">Total</th><th>Observações</th></tr></thead><tbody id="vd-list"></tbody></table>
+    <div id="vd-vazio" class="muted" style="padding:20px;text-align:center">Sem vendas neste dia.</div>
+  </div>
+  <div class="card" style="margin-top:12px" id="vd-resumo"></div>
+  <p class="muted">Cada venda fica guardada no computador assim que a finalizas. Exporta para Excel no fim do dia e guarda o ficheiro noutro sítio.</p>
+</section>
+
+<div class="modal" id="pq"><div class="box">
+  <h3>Pesquisar artigo</h3>
+  <div class="row"><input type="text" id="pq-in" placeholder="Nome, código de barras ou código artigo" autocomplete="off" style="flex:3"><select id="pq-modo" style="flex:2"><option value="contem">Contém</option><option value="comeca">Começa por</option><option value="termina">Termina em</option><option value="igual">Igual a</option></select></div>
+  <div id="pq-res" style="margin-top:8px"></div>
+  <div class="row" style="margin-top:10px"><button class="sec" id="pq-x">Fechar (Esc)</button></div>
+</div></div>
+
+<div class="modal" id="recibo"><div class="box">
+  <div id="rec-corpo"></div>
+  <div class="row nao-imprimir" style="margin-top:12px"><button class="sec" id="rec-print">🖨️ Imprimir</button><button class="red" id="rec-anular" hidden>Anular venda</button><button class="pri" id="rec-ok">Nova venda (Enter)</button></div>
+</div></div>
+
+<div class="modal" id="dlg" style="z-index:70"><div class="box"><h3>Bom Dia São Jorge</h3><p id="dlg-m"></p><input type="text" id="dlg-i" autocomplete="off" style="width:100%"><div class="row" style="margin-top:10px"><button class="sec" id="dlg-c">Cancelar</button><button class="pri" id="dlg-ok">OK</button></div></div></div>
+
+<div id="cam"><video id="cam-v" playsinline muted></video><div class="mira"></div><button id="cam-t" hidden>🔦</button><button id="cam-s">🔊</button><button id="cam-x">Cancelar</button></div>
+<div id="toast"></div>
+<div class="loading" id="loading">A carregar artigos...</div>
+
+<script src="config.js"></script>
+<script>
+'use strict';
+/*__SHARED__*/
+/*__CONV__*/
+/*__BAL__*/
+/*__CAM__*/
+/*__DLG__*/
+/*__POS__*/
+</script>
+</body>
+</html>
