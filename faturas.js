@@ -440,6 +440,7 @@ function ftRender() {
   const f = ftAtual(); if (f) $('#ft-sel').value = f.id;
   $('#ft-vista').hidden = !f;
   $('#ft-vazio').hidden = !!fts.length || !$('#ft-novo').hidden;
+  $('#ft-del').hidden = !fts.length;   // sem faturas não há nada para apagar
   if (!f) { return; }
   $('#ftv-nome').textContent = f.nome; $('#ftv-arm').value = f.arm;
   const pr = f.linhas.filter(l => !l.extra && ftEstado(l) === 'por').length, tot = f.linhas.filter(l => !l.extra).length;
