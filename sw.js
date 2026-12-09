@@ -1,4 +1,4 @@
-const C = 'precos-inv-v39';
+const C = 'precos-inv-v40';
 const FICHEIROS = ['./', 'index.html', 'pos.html', 'config.js', 'faturas.js', 'etiquetas.js', 'volta.jpg', 'pdf.min.mjs', 'pdf.worker.min.mjs', 'manifest.json', 'logo.png', 'icon-192.png', 'icon-512.png', 'artigos.csv'];
 
 self.addEventListener('install', e => {

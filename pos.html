@@ -122,7 +122,7 @@
   <div>
     <div class="row" style="margin-bottom:10px">
       <button class="pri" id="b-cam">📷 Ler código</button>
-      <input type="text" id="cod" placeholder="Bipa o código, ou escreve código / nome e Enter" autocomplete="off" autocapitalize="off" style="flex:5">
+      <input type="text" id="cod" placeholder="Código ou nome" title="Bipa o código, ou escreve o código ou o nome e carrega Enter" autocomplete="off" autocapitalize="off" style="flex:5">
       <button class="sec" id="b-pesq" style="flex:1">🔍 Pesquisar<span class="tecla"> (F2)</span></button>
       <button class="sec" id="b-livre" style="flex:1">➕ Artigo livre</button>
     </div>
@@ -382,7 +382,12 @@ function lookup(c) {
 // número com sinal (o stock pode ser negativo)
 function numS(v) { let t = String(v == null ? '' : v).replace(/[\s€]/g, ''); if (!t) return null; if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.'); const n = parseFloat(t); return isNaN(n) ? null : n; }
 const fmtStk = n => (Math.round(n * 1000) / 1000).toLocaleString('pt-PT', { maximumFractionDigits: 3 });
-const stockTexto = a => a && a.stk ? a.stk.map(s => s.l + ': ' + fmtStk(s.q)).join(' · ') : '';
+const nomeStkArm = l => l === 'Arm. 1' ? 'Vales' : l === 'Arm. 3' ? 'Cais' : l;   // armazém 1 = Bom Dia Vales, 3 = Bom Dia Cais
+const stockTexto = a => a && a.stk ? a.stk.map(s => nomeStkArm(s.l) + ': ' + fmtStk(s.q)).join(' · ') : '';
+// stock em linha própria, com cor: cinzento se 0, vermelho se negativo
+const stockHTML = a => a && a.stk ? '<span class="stk">' + a.stk.map(s => '<span class="' + (s.q < 0 ? 'neg' : s.q === 0 ? 'zero' : 'pos') + '">' + esc(nomeStkArm(s.l)) + ': ' + esc(fmtStk(s.q)) + '</span>').join(' ') + '</span>' : '';
+// stock total (soma dos armazéns), para ordenar os resultados da pesquisa
+const stockTotal = a => a && a.stk ? a.stk.reduce((t, s) => t + s.q, 0) : -Infinity;
 // fator de uma taxa associada ao artigo no ERP (0 se não tiver)
 function fatorTx(a, cod) { const t = a && a.tx ? a.tx.find(x => x.cod === cod) : null; return t ? t.f : 0; }
 // código de embalagem (caixa, pack…): lido pelo código de barras exato, traz a quantidade e, por vezes, outro preço por unidade
@@ -424,8 +429,9 @@ function pesquisarNome(txt, modo, limite) {
   const soNumeros = /^[\d\s-]+$/.test(t);
   const todos = soNumeros ? iniciam.concat(contem, nomes) : nomes.concat(iniciam, contem);
   const vistos = new Set(), out = [];   // cada artigo aparece uma só vez, mesmo com vários códigos de barras
-  for (const a of todos) { const k = a.cod || a.bar || a; if (!vistos.has(k)) { vistos.add(k); out.push(a); if (out.length >= limite) break; } }
-  return out;
+  for (const a of todos) { const k = a.cod || a.bar || a; if (!vistos.has(k)) { vistos.add(k); out.push(a); } }
+  out.sort((x, y) => stockTotal(y) - stockTotal(x));   // primeiro os que têm mais stock (em empate fica a ordem anterior)
+  return out.slice(0, limite);
 }
 
 
