@@ -275,7 +275,7 @@ function ftLinhasDeTexto(texto, idxQtd) {
 /* ---------- estado ---------- */
 let fts = [], ftId = null, ftCur = null, ftNovo = null, ftCarregado = false, ftMontado = false;
 const ftAtual = () => fts.find(f => f.id === ftId);
-const ftSalvar = () => kvSet('faturas', fts);
+const ftSalvar = () => kvGravarV('faturas', fts).catch(erroGravar);
 const ftNid = () => 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 const ftQ = n => fmtQ(n);
 const ftNomeArm = v => { const a = FT_ARMS.find(x => x[0] === v); return a ? v + ' · ' + a[1] : v; };
@@ -310,7 +310,9 @@ function ftMontar() {
     '<div id="ftv-painel" class="card" hidden style="border:2px solid var(--ye)">' +
     '<div id="ftp-desc" class="big"></div><div id="ftp-info" class="muted"></div><div id="ftp-av" class="warn" hidden></div>' +
     '<div class="row" style="margin:8px 0"><div><label>Faturado</label><div id="ftp-qf" class="big"></div></div><div><label>Recebido</label><input type="text" id="ftp-qr" inputmode="decimal" autocomplete="off"></div></div>' +
-    '<div class="row"><button class="pri" id="ftp-ok">✔ Confirmar</button><button class="sec" id="ftp-0">0 · não veio</button></div>' +
+    '<div id="ftp-ja" class="warn" hidden></div>' +
+    '<div class="row" id="ftp-r1"><button class="pri" id="ftp-ok">✔ Confirmar</button><button class="sec" id="ftp-0">0 · não veio</button></div>' +
+    '<div class="row" id="ftp-r2" hidden><button class="pri" id="ftp-soma">＋ Somar</button><button class="sec" id="ftp-nova">Nova linha</button><button class="sec" id="ftp-alt">Alterar</button></div>' +
     '<div class="row"><button class="sec" id="ftp-ed">✏️ Corrigir código</button><button class="sec" id="ftp-x">Cancelar</button></div></div>' +
     '<div id="ftv-assoc" class="card" hidden style="border:2px solid var(--er)"><div id="fta-msg" style="font-weight:bold"></div>' +
     '<div class="muted" style="margin:6px 0">Se é um artigo da fatura com o código de barras errado, toca na linha certa. Assim fica tudo na mesma linha e o .plt leva o teu código.</div>' +
@@ -343,7 +345,10 @@ function ftMontar() {
   $('#ftp-0').addEventListener('click', () => ftConfirmar(true));
   $('#ftp-x').addEventListener('click', () => { ftCur = null; $('#ftv-painel').hidden = true; });
   $('#ftp-ed').addEventListener('click', ftCorrigir);
-  $('#ftp-qr').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ftConfirmar(false); } });
+  $('#ftp-soma').addEventListener('click', () => ftConfirmar(false, 'somar'));
+  $('#ftp-nova').addEventListener('click', () => ftConfirmar(false, 'nova'));
+  $('#ftp-alt').addEventListener('click', () => ftConfirmar(false));
+  $('#ftp-qr').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ftConfirmar(false, ftJaPicado(ftCur) ? 'somar' : undefined); } });
   $('#ftv-plt0').addEventListener('click', () => ftExportar(true));
   $('#ftv-rel').addEventListener('click', ftRelatorio);
 }
@@ -352,7 +357,7 @@ async function ftAbrirSeparador() {
   ftMontar();
   if (!ftCarregado) {
     ftCarregado = true;
-    try { fts = (await kvGet('faturas')) || []; const g = await kvGet('faturaId'); ftId = fts.some(f => f.id === g) ? g : (fts[0] ? fts[0].id : null); } catch (e) { fts = []; }
+    try { fts = (await kvLerV('faturas')) || []; const g = await kvGet('faturaId'); ftId = fts.some(f => f.id === g) ? g : (fts[0] ? fts[0].id : null); } catch (e) { fts = []; delete kvRev.faturas; toast('⚠ Não consegui ler as faturas guardadas (' + e.message + '). Fecha e volta a abrir a app.', 12000); }
   }
   ftRender();
 }
@@ -441,7 +446,7 @@ function ftRender() {
   const ls = f.linhas.filter(l => fil === 'todas' || (fil === 'porpicar' && ftEstado(l) === 'por') || (fil === 'dif' && ftEstado(l) === 'dif') || (fil === 'novos' && ftCodigoOk(l.ean) && !lookup(l.ean)));
   $('#ftv-lista').innerHTML = ls.map(l => {
     const e = ftEstado(l), a = ftCodigoOk(l.ean) ? lookup(l.ean) : null;
-    const marca = (!ftCodigoOk(l.ean) ? ' · ⚠ código inválido' : (!a ? ' · 🆕 novo' : '')) + (l.extra ? ' · fora da fatura' : '') + (l.corr ? ' · código corrigido' : '');
+    const marca = (!ftCodigoOk(l.ean) ? ' · ⚠ código inválido' : (!a ? ' · 🆕 novo' : '')) + (l.nova ? ' · linha adicional' : l.extra ? ' · fora da fatura' : '') + (l.corr ? ' · código corrigido' : '');
     const cor = e === 'ok' ? 'var(--ok)' : e === 'dif' ? 'var(--er)' : '#888';
     return '<div class="item click" data-id="' + esc(l.id) + '"><div class="t"><b>' + esc(l.desc || (a ? a.desc : '(sem descrição)')) + '</b><span class="muted">' + esc(l.ean) + marca + '</span></div>' +
       '<div class="q" style="color:' + cor + ';font-size:16px">Fat. ' + esc(ftQ(l.qf)) + '<br>Rec. ' + (e === 'por' ? '—' : esc(ftQ(l.qr))) + '</div></div>';
@@ -489,7 +494,7 @@ async function ftAssocExtra() {
   const f = ftAtual(); if (!f || !ftAssoc) return;
   const raw = ftAssoc.raw, a = lookup(converter(limpar(raw))) || lookup(limpar(raw));
   const ean = ftCandidatos(raw).find(ftCodigoOk) || limpar(raw);
-  let l = f.linhas.find(x => x.extra && x.ean === ean), desc = a ? a.desc : '';
+  let l = f.linhas.find(x => x.extra && !x.nova && x.ean === ean), desc = a ? a.desc : '';
   if (!l) {
     if (!a) { const d = await dlg('Este código não está na tua lista nem na fatura (' + ean + ').\nEscreve a descrição do artigo (para o relatório):', ''); if (d === null) return; desc = d.trim(); }
     l = { id: ftNid(), ean, desc, qf: 0, qr: null, extra: true }; f.linhas.push(l);
@@ -528,20 +533,31 @@ function ftPainel(l, raw) {
   $('#ftp-info').innerHTML = esc(l.ean) + (a ? '<br>Na tua lista: ' + esc(a.desc) + (a.preco ? ' · ' + esc(fmtPreco(a.preco)) : '') : (ftCodigoOk(l.ean) ? '<br>🆕 Artigo novo: ainda não está na tua lista' : ''));
   const av = [];
   if (!ftCodigoOk(l.ean)) av.push('⚠ Este código não é um código de barras válido. Corrige-o para entrar no .plt.');
-  if (l.extra) av.push('Este artigo não consta da fatura.');
+  if (l.extra && !l.nova) av.push('Este artigo não consta da fatura.');
+  if (l.nova) av.push('Linha adicional (Nova linha) da linha anterior da fatura.');
   if (l.corr) av.push('Código corrigido: na fatura vinha ' + l.eanFatura + '.');
   if (caixa) av.push('Leste outro código do mesmo artigo (por exemplo da caixa). Confirma a quantidade em unidades.');
   $('#ftp-av').hidden = !av.length; $('#ftp-av').innerHTML = av.map(esc).join('<br>');
   $('#ftp-qf').textContent = ftQ(l.qf);
-  $('#ftp-qr').value = ftQ(l.qr === null || l.qr === undefined ? l.qf : l.qr);
+  const ja = ftJaPicado(l), falta = Math.round((l.qf - (l.qr || 0)) * 1000) / 1000;
+  $('#ftp-ja').hidden = !ja; $('#ftp-r1').hidden = ja; $('#ftp-r2').hidden = !ja;
+  if (ja) $('#ftp-ja').textContent = 'Esta linha já foi picada: recebido ' + ftQ(l.qr) + '. Escreve a quantidade desta vez e escolhe Somar, Nova linha ou Alterar.';
+  $('#ftp-qr').value = ja ? (falta > 0 ? ftQ(falta) : '1') : ftQ(l.qf);
   $('#ftv-painel').hidden = false; $('#ftv-painel').scrollIntoView({ block: 'nearest' });
   const q = $('#ftp-qr'); q.focus(); q.select();
 }
-async function ftConfirmar(zero) {
+const ftJaPicado = l => !!l && l.qr !== null && l.qr !== undefined;
+async function ftConfirmar(zero, modo) {
   const f = ftAtual(), l = ftCur; if (!f || !l) return;
   let v = 0;
   if (!zero) { v = numS($('#ftp-qr').value); if (v === null || v < 0) { toast('Escreve uma quantidade válida.', 3000); return; } }
-  l.qr = Math.round(v * 1000) / 1000;
+  v = Math.round(v * 1000) / 1000;
+  if (modo === 'somar' && ftJaPicado(l)) { l.qr = Math.round((l.qr + v) * 1000) / 1000; toast('Somado: recebido ' + ftQ(l.qr) + '.', 2500); }
+  else if (modo === 'nova' && ftJaPicado(l)) {   // linha extra com o mesmo código, logo a seguir a esta (sai separada no .plt)
+    const nl = { id: ftNid(), ean: l.ean, desc: l.desc, qf: 0, qr: v, extra: true, nova: true };
+    f.linhas.splice(f.linhas.indexOf(l) + 1, 0, nl); toast('Nova linha acrescentada com ' + ftQ(v) + '.', 2500);
+  }
+  else l.qr = v;
   await ftSalvar(); ftCur = null; $('#ftv-painel').hidden = true; ftRender();
   if (navigator.vibrate) navigator.vibrate(30);
   if ($('#ftv-cont').checked && document.activeElement && document.activeElement.id !== 'ftv-in') setTimeout(ftCamara, 250);
@@ -559,8 +575,12 @@ async function ftCorrigir() {
 /* ---------- relatório ---------- */
 function ftRelatorioDados(f) {
   const falta = [], menos = [], mais = [], extras = [], ok = [];
+  // as «linhas adicionais» (Nova linha) contam para a linha da fatura que está logo antes delas
+  const somaNova = new Map(); let base = null;
+  f.linhas.forEach(l => { if (l.nova) { if (base) somaNova.set(base, (somaNova.get(base) || 0) + (l.qr || 0)); } else if (!l.extra) base = l; });
   f.linhas.forEach(l => {
-    const rec = l.qr === null || l.qr === undefined ? 0 : l.qr, naoPicado = l.qr === null || l.qr === undefined;
+    if (l.nova && f.linhas.some(x => !x.extra && somaNova.has(x) && f.linhas.indexOf(x) < f.linhas.indexOf(l))) return;
+    const naoPicado = l.qr === null || l.qr === undefined, rec = Math.round(((naoPicado ? 0 : l.qr) + (somaNova.get(l) || 0)) * 1000) / 1000;
     if (l.extra) { if (rec > 0) extras.push({ l, rec }); return; }
     if (naoPicado) falta.push({ l, rec: 0 });
     else if (rec < l.qf - 0.0005) menos.push({ l, rec });
@@ -612,13 +632,17 @@ async function ftPartilharTexto(f) {
 
 /* ---------- .plt ---------- */
 function ftConstruirPlt(f, semPicar, incluirZero) {
-  const linhas = [], invalidos = [];
+  const linhas = [], invalidos = []; let voltaQ = 0;
   f.linhas.forEach(l => {   // uma linha do .plt por linha da fatura, pela mesma ordem
     if (!ftCodigoOk(l.ean)) { invalidos.push(l); return; }
     const q = Math.round((semPicar ? l.qf : (l.qr === null || l.qr === undefined ? 0 : l.qr)) * 1000) / 1000;
     if (q === 0 && !incluirZero) return;
+    if (String(l.ean).trim() === codTaxa) { voltaQ += q; return; }   // uma linha VALOR DEPOSITO que venha na fatura junta-se ao total do fim
     linhas.push(String(l.ean).trim() + '|' + f.arm + '|||' + String(q));
+    voltaQ += q * voltaFator(String(l.ean).trim());
   });
+  voltaQ = Math.round(voltaQ * 1000) / 1000;
+  if (voltaQ > 0) linhas.push(codTaxa + '|' + f.arm + '|||' + String(voltaQ));   // taxa Volta: sempre a última linha, com o total
   return { texto: linhas.length ? linhas.join('\r\n') + '\r\n' : '', n: linhas.length, invalidos };
 }
 async function ftExportar(semPicar, modo) {

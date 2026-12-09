@@ -56,6 +56,52 @@
   .loading{position:fixed;inset:0;background:#fffc;z-index:95;display:none;align-items:center;justify-content:center;font-size:20px}
   .cancelada{color:var(--er);text-decoration:line-through}
   [hidden]{display:none!important}
+  /* câmara (igual à app) */
+  #cam{position:fixed;inset:0;background:#000;z-index:80;display:none;flex-direction:column}
+  #cam.on{display:flex}
+  #cam video{flex:1;width:100%;object-fit:cover}
+  #cam .mira{position:absolute;left:10%;right:10%;top:35%;height:22%;border:3px solid #4cf;border-radius:10px;box-shadow:0 0 0 999px #0005;pointer-events:none}
+  #cam button{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);background:#fff;color:#000;padding:14px 28px}
+  #cam #cam-s{top:calc(16px + env(safe-area-inset-top));left:16px;bottom:auto;transform:none;font-size:26px;padding:10px 16px;border-radius:50%;z-index:2}
+  #cam #cam-t{top:calc(16px + env(safe-area-inset-top));right:16px;bottom:auto;left:auto;transform:none;font-size:26px;padding:10px 16px;border-radius:50%;z-index:2}
+  #toast{pointer-events:none}
+  body.camon #toast{top:calc(84px + env(safe-area-inset-top));bottom:auto}
+  #b-cam,#barra,#pag-x{display:none}
+  /* ---------- telemóvel: tudo se adapta sozinho ---------- */
+  @media (max-width:700px){
+    header{padding:6px 10px;gap:8px} header img{height:28px} header b{font-size:15px} header small{font-size:11px;width:100%}
+    nav button{padding:10px 12px;font-size:15px;flex:1}
+    section{padding:8px 8px 96px}
+    .tecla,.ajuda-pc{display:none}
+    #b-cam{display:block;flex:1 1 100%!important;font-size:19px;padding:14px;order:-1}
+    #cod{font-size:18px;padding:10px}
+    #venda .row:first-child>*{flex:1 1 auto}
+    #venda table thead{display:none}
+    #venda table,#venda tbody{display:block}
+    #lin tr{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:4px 8px;padding:10px;border-bottom:1px solid #e3e3e3;align-items:end}
+    #lin td{border:0;padding:0}
+    #lin td:nth-child(1){grid-column:1/-1}
+    #lin td:nth-child(2)::before{content:'Qtd'} #lin td:nth-child(3)::before{content:'Preço'} #lin td:nth-child(4)::before{content:'Total'}
+    #lin td:nth-child(2)::before,#lin td:nth-child(3)::before,#lin td:nth-child(4)::before{display:block;font-size:11px;color:var(--cz);text-align:left}
+    #lin td input[type=text]{width:100%;font-size:18px;padding:8px}
+    #lin td:nth-child(5){grid-column:1/4;grid-row:3;font-size:14px}
+    #lin td:nth-child(5) input{transform:scale(1.4);margin:6px 8px 6px 4px}
+    #lin td:nth-child(5):not(:empty)::after{content:'Tem taxa Volta';color:var(--cz)}
+    #lin td:nth-child(6){grid-column:4;grid-row:2}
+    #lin td:nth-child(6) button{padding:12px 14px;font-size:18px}
+    #lin tr[style*="f6f7fa"]{padding-left:22px}
+    /* pagamento: folha que sobe do fundo */
+    #pagbox{position:fixed;left:0;right:0;bottom:0;z-index:55;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;box-shadow:0 -6px 24px #0004;transform:translateY(105%);transition:transform .2s;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+    #pagbox.aberto{transform:none}
+    #pag-x{display:block;width:100%;margin-bottom:6px}
+    #barra{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:50;background:#000;color:#fff;align-items:center;gap:10px;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+    #barra .bt{flex:1;font-size:26px;font-weight:bold;color:var(--ye)} #barra .bt small{display:block;font-size:12px;color:#ccc;font-weight:normal}
+    #barra button{font-size:19px;padding:14px 18px}
+    .modal{padding:0}
+    .modal .box{max-width:none;max-height:100vh;height:100%;border-radius:0}
+    #vendas .row>div{flex:1 1 100%!important} #vendas .row button{flex:1 1 100%!important}
+    #b-pasta{font-size:12px!important}
+  }
   @media print{
     body.rec-aberto > *:not(#recibo){display:none!important}
     body.rec-aberto #recibo{position:static;background:#fff;display:block;padding:0}
@@ -75,8 +121,9 @@
  <div class="grid">
   <div>
     <div class="row" style="margin-bottom:10px">
+      <button class="pri" id="b-cam">📷 Ler código</button>
       <input type="text" id="cod" placeholder="Bipa o código, ou escreve código / nome e Enter" autocomplete="off" autocapitalize="off" style="flex:5">
-      <button class="sec" id="b-pesq" style="flex:1">🔍 Pesquisar (F2)</button>
+      <button class="sec" id="b-pesq" style="flex:1">🔍 Pesquisar<span class="tecla"> (F2)</span></button>
       <button class="sec" id="b-livre" style="flex:1">➕ Artigo livre</button>
     </div>
     <div class="card" style="padding:0;overflow:auto">
@@ -86,10 +133,11 @@
       </table>
       <div id="vazio" class="muted" style="padding:20px;text-align:center">Sem artigos. Bipa um código para começar.</div>
     </div>
-    <p class="muted">Enter no código adiciona o artigo; Enter na quantidade volta ao código. Cada leitura cria uma linha nova, mesmo que o artigo já esteja na venda. A taxa Volta e outras taxas aparecem numa linha logo abaixo do artigo.</p>
+    <p class="muted ajuda-pc">Enter no código adiciona o artigo; Enter na quantidade volta ao código. Cada leitura cria uma linha nova, mesmo que o artigo já esteja na venda. A taxa Volta e outras taxas aparecem numa linha logo abaixo do artigo.</p>
   </div>
 
-  <div class="card">
+  <div class="card" id="pagbox">
+    <button class="sec" id="pag-x">⌄ Voltar aos artigos</button>
     <div class="linha"><span>Subtotal</span><b id="t-sub">0,00 €</b></div>
     <div class="tot" id="t-total">0,00 €</div>
 
@@ -109,10 +157,11 @@
     <input type="text" id="obs" style="width:100%" autocomplete="off">
     <div class="row" style="margin-top:14px">
       <button class="red" id="b-canc">Cancelar venda</button>
-      <button class="pri" id="b-fim" style="flex:2;font-size:20px;padding:14px">Finalizar (F9)</button>
+      <button class="pri" id="b-fim" style="flex:2;font-size:20px;padding:14px">Finalizar<span class="tecla"> (F9)</span></button>
     </div>
   </div>
  </div>
+ <div id="barra"><div class="bt"><small id="barra-n">0 artigos</small><span id="barra-t">0,00 €</span></div><button class="pri" id="b-pagar">💶 Pagar</button></div>
 </section>
 
 <section id="vendas">
@@ -144,6 +193,7 @@
 
 <div class="modal" id="dlg" style="z-index:70"><div class="box"><h3>Bom Dia São Jorge</h3><p id="dlg-m"></p><input type="text" id="dlg-i" autocomplete="off" style="width:100%"><div class="row" style="margin-top:10px"><button class="sec" id="dlg-c">Cancelar</button><button class="pri" id="dlg-ok">OK</button></div></div></div>
 
+<div id="cam"><video id="cam-v" playsinline muted></video><div class="mira"></div><button id="cam-t" hidden>🔦</button><button id="cam-s">🔊</button><button id="cam-x">Cancelar</button></div>
 <div id="toast"></div>
 <div class="loading" id="loading">A carregar artigos...</div>
 
@@ -176,6 +226,63 @@ async function kvSet(k, v) {
 async function kvDel(k) {
   const d = await db();
   return new Promise((res, rej) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
+}
+
+// gravação segura: só grava uma chave depois de a ter lido com kvLerV, e recusa se outra janela a gravou entretanto
+const kvRev = {};
+let janelaBloqueada = false;
+async function kvLerV(k) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const t = d.transaction('kv'), s = t.objectStore('kv'), a = s.get(k), b = s.get(k + '@rev');
+    t.oncomplete = () => { kvRev[k] = b.result || 0; res(a.result); }; t.onerror = () => rej(t.error);
+  });
+}
+async function kvGravarV(k, v) {
+  if (janelaBloqueada) throw Object.assign(new Error('A app está aberta noutra janela.'), { janela: true });
+  if (!(k in kvRev)) throw new Error('os dados guardados ainda não foram lidos');
+  const d = await db();
+  return new Promise((res, rej) => {
+    const t = d.transaction('kv', 'readwrite'), s = t.objectStore('kv'), q = s.get(k + '@rev'); let conflito = false;
+    q.onsuccess = () => { const rv = q.result || 0; if (rv !== kvRev[k]) { conflito = true; t.abort(); return; } s.put(v, k); s.put(rv + 1, k + '@rev'); };
+    t.oncomplete = () => { kvRev[k]++; res(); };
+    t.onabort = () => rej(conflito ? Object.assign(new Error('Os dados foram alterados noutra janela da app.'), { conflito: true }) : (t.error || new Error('gravação cancelada')));
+  });
+}
+// acrescenta uma chave nova sem nunca escrever por cima de uma que já exista (devolve false se já existir)
+async function kvAdd(k, v) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const t = d.transaction('kv', 'readwrite'), q = t.objectStore('kv').add(v, k); let existe = false;
+    q.onerror = e => { if (q.error && q.error.name === 'ConstraintError') { existe = true; e.preventDefault(); } };
+    t.oncomplete = () => res(!existe); t.onabort = () => existe ? res(false) : rej(t.error);
+  });
+}
+async function erroGravar(e) {
+  console.error(e);
+  if (e && (e.conflito || e.janela)) { janelaAviso(); return; }
+  toast('⚠ NÃO FOI GRAVADO: ' + (e && e.message ? e.message : e) + '. Fecha e volta a abrir a app.', 9000);
+}
+// só uma janela/separador de cada vez pode gravar (evita que duas janelas apaguem o trabalho uma da outra)
+function janelaAviso() {
+  janelaBloqueada = true;
+  let o = document.getElementById('janela-ov');
+  if (!o) {
+    o = document.createElement('div'); o.id = 'janela-ov';
+    o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.88);color:#fff;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;font:18px/1.4 Arial,sans-serif';
+    o.innerHTML = '<div style="font-size:42px">⚠</div><p><b>Esta app está aberta noutra janela ou separador.</b></p><p style="font-size:15px">Para não perder dados, só uma janela pode estar a trabalhar de cada vez. Fecha a outra, ou usa esta.</p><button id="janela-usar" style="margin-top:14px;padding:14px 22px;font-size:18px;border:0;border-radius:10px;background:#ffd400;color:#111;font-weight:bold">Usar esta janela</button>';
+    document.body.appendChild(o);
+    o.querySelector('#janela-usar').onclick = () => { try { sessionStorage.setItem('janelaRoubar', '1'); } catch (e) { } location.reload(); };
+  }
+  o.style.display = 'flex';
+}
+function janelaUnica(nome) {
+  if (!navigator.locks || !navigator.locks.request) return;
+  let roubar = false; try { roubar = sessionStorage.getItem('janelaRoubar') === '1'; sessionStorage.removeItem('janelaRoubar'); } catch (e) { }
+  navigator.locks.request(nome, roubar ? { steal: true } : { ifAvailable: true }, lock => {
+    if (!lock) { janelaAviso(); return; }
+    return new Promise(() => { });   // fica com a janela até fechar
+  }).catch(e => { if (e && e.name === 'AbortError') janelaAviso(); });
 }
 
 function toast(t, ms) {
@@ -367,6 +474,89 @@ function textoBalanca(b, q) {
   if (b.tipo === 'peso') return '⚖️ Etiqueta ao peso: <b>' + fmtQ(q.kg) + ' kg</b>' + (q.total != null ? ' · total ' + eur(q.total) : '');
   return '🏷️ Etiqueta ao preço: <b>' + eur(b.valor) + '</b>' + (q.semPreco ? '' : ' → <b>' + fmtQ(q.kg) + ' kg</b> (' + eur(b.valor) + ' ÷ ' + eur(q.pk) + '/kg)');
 }
+/* ---------- câmara ---------- */
+// sons: bip agudo = artigo conhecido; dois tons graves = artigo desconhecido (gerados no momento, sem ficheiros)
+let somLigado = true, audioCtx = null;
+kvGet('som').then(v => { if (v === false) somLigado = false; }).catch(() => { });
+function audioPronto() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch (e) { }
+}
+function tom(freq, ini, dur, tipo, vol) {
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t0 = audioCtx.currentTime + ini;
+  o.type = tipo; o.frequency.value = freq; o.connect(g); g.connect(audioCtx.destination);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.start(t0); o.stop(t0 + dur + 0.02);
+}
+function bip(conhecido) {
+  if (!somLigado) return;
+  audioPronto(); if (!audioCtx) return;
+  try {
+    if (conhecido) tom(2200, 0, 0.11, 'sine', 0.5);
+    else { tom(330, 0, 0.22, 'square', 0.35); tom(220, 0.27, 0.32, 'square', 0.35); }
+  } catch (e) { }
+}
+function codigoConhecido(raw) {
+  const t = limpar(raw), bal = parseBalanca(t);
+  return !!(bal ? (bal.ab || lookup(bal.art)) : (lookup(t) || lookup(converter(t))));
+}
+let camStream = null, camTimer = null;
+function lerCodigo() {
+  return new Promise(async resolve => {
+    if (!('BarcodeDetector' in window)) { toast('Este navegador não lê códigos com a câmara. Escreve o código.', 4000); return resolve(null); }
+    const ov = $('#cam'), v = $('#cam-v');
+    const fim = val => {
+      clearInterval(camTimer);
+      if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+      v.srcObject = null; ov.classList.remove('on'); document.body.classList.remove('camon'); resolve(val);
+    };
+    $('#cam-x').onclick = () => fim(null);
+    audioPronto();
+    const sb = $('#cam-s'); sb.textContent = somLigado ? '🔊' : '🔇';
+    sb.onclick = () => { somLigado = !somLigado; sb.textContent = somLigado ? '🔊' : '🔇'; kvSet('som', somLigado).catch(() => { }); if (somLigado) bip(true); };
+    const tb = $('#cam-t'); tb.hidden = true; tb.style.background = '#fff'; let tOn = false;
+    try {
+      camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    } catch (e) { toast('Sem acesso à câmara: ' + e.message, 4000); return resolve(null); }
+    v.srcObject = camStream; try { await v.play(); } catch (e) { }
+    ov.classList.add('on'); document.body.classList.add('camon');
+    try {
+      const trk = camStream.getVideoTracks()[0];
+      const caps = trk.getCapabilities ? trk.getCapabilities() : {};
+      try { if ((caps.focusMode || []).includes('continuous')) await trk.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) { }
+      if (caps.torch) {
+        tb.hidden = false;
+        tb.onclick = async () => {
+          tOn = !tOn;
+          try { await trk.applyConstraints({ advanced: [{ torch: tOn }] }); tb.style.background = tOn ? '#ffd54a' : '#fff'; }
+          catch (e) { tOn = !tOn; toast('Este telemóvel não deixa ligar a lanterna aqui.', 3500); }
+        };
+      }
+    } catch (e) { }
+    let fm;
+    try { const sup = await BarcodeDetector.getSupportedFormats(); fm = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'code_128', 'code_39', 'code_93', 'codabar', 'qr_code', 'data_matrix'].filter(f => sup.includes(f)); } catch (e) { }
+    const det = fm && fm.length ? new BarcodeDetector({ formats: fm }) : new BarcodeDetector();
+    let busy = false;
+    camTimer = setInterval(async () => {
+      if (busy || v.readyState < 2) return; busy = true;
+      try {
+        const r = await det.detect(v);
+        const cod = r.length ? String(r[0].rawValue || '') : '';
+        if (limpar(cod)) {   // leituras vazias ou só com caracteres invisíveis são ignoradas: continua a procurar
+          let ok = false;
+          try { ok = codigoConhecido(cod); } catch (e) { }
+          try { if (navigator.vibrate) navigator.vibrate(ok ? 60 : [120, 80, 120]); bip(ok); } catch (e) { }
+          fim(cod);
+        }
+      } catch (e) { }
+      busy = false;
+    }, 150);
+  });
+}
+
+
 /* ---------- janelas da app (em vez das caixas do navegador) ---------- */
 // dlg(texto) -> true/false ; dlg(texto, valorInicial) -> texto escrito ou null
 function dlg(msg, valor) {
@@ -437,7 +627,7 @@ async function atualizarLista() {
 let voltaSet = new Set(), codTaxa = 'VALOR DEPOSITO', taxaVal = 0.10, venda = novaVenda();
 const isVolta = c => voltaSet.has(c);
 function novaVenda() { return { lin: [], pag: 'Dinheiro', rec: '', cartao: '', doc: 'Fatura simplificada', obs: '', extra: 0 }; }
-const guardarRascunho = () => kvSet('pos_rascunho', venda).catch(() => { });
+const guardarRascunho = () => janelaBloqueada ? Promise.resolve() : kvSet('pos_rascunho', venda).catch(() => { });
 
 function totais() {   // a taxa Volta é uma linha como as outras (ver voltaFilho), por isso o total é só a soma das linhas
   const sub = r2(venda.lin.reduce((s, l) => s + l.total, 0));
@@ -502,9 +692,21 @@ function render() {
   const rec = numPT(venda.rec);
   $('#troco').textContent = venda.rec === '' ? eur(0) : (rec >= T.total ? eur(r2(rec - T.total)) : 'Faltam ' + eur(r2(T.total - rec)));
   $('#troco').style.color = venda.rec !== '' && rec < T.total ? 'var(--er)' : 'var(--ok)';
+  const na = venda.lin.filter(l => !l.pai).length;
+  $('#barra-t').textContent = eur(T.total); $('#barra-n').textContent = na + (na === 1 ? ' artigo' : ' artigos');
 }
-function focoCod() { const c = $('#cod'); c.focus(); c.select(); }
-function focoQtd(id) { const i = document.querySelector('tr[data-id="' + id + '"] input[data-f=qtd]'); if (i) { i.focus(); i.select(); } else focoCod(); }
+// telemóvel: botão da câmara, e o pagamento numa folha que sobe do fundo
+$('#b-cam').addEventListener('click', async () => {
+  const raw = await lerCodigo(); if (!raw) return;
+  processar(raw);
+  const tr = document.querySelector('tr.flash'); if (tr) tr.scrollIntoView({ block: 'nearest' });
+});
+$('#b-pagar').addEventListener('click', () => { if (!venda.lin.length) { toast('Não há artigos na venda.'); return; } $('#pagbox').classList.add('aberto'); });
+$('#pag-x').addEventListener('click', () => $('#pagbox').classList.remove('aberto'));
+const telemovel = () => matchMedia('(max-width:700px)').matches;
+// no telemóvel não se põe o cursor nos campos sozinho (abria o teclado a cada leitura)
+function focoCod() { if (telemovel()) return; const c = $('#cod'); c.focus(); c.select(); }
+function focoQtd(id) { if (telemovel()) return; const i = document.querySelector('tr[data-id="' + id + '"] input[data-f=qtd]'); if (i) { i.focus(); i.select(); } else focoCod(); }
 function alterou() { sincTaxas(); render(); guardarRascunho(); }
 
 /* ---- entrada de código ---- */
@@ -619,13 +821,15 @@ async function finalizar() {
   finalizando = true;
   if (pastaH && pastaEstado === 'reativar') { try { if ((await pastaH.requestPermission({ mode: 'readwrite' })) === 'granted') pastaEstado = 'ok'; } catch (e) { } }
   try {
+    if (janelaBloqueada) { janelaAviso(); finalizando = false; return; }
     const chaves = await kvKeysPV();
-    const n = chaves.reduce((m, k) => Math.max(m, parseInt(String(k).slice(3), 10) || 0), 0) + 1;
+    let n = chaves.reduce((m, k) => Math.max(m, parseInt(String(k).slice(3), 10) || 0), 0) + 1;
     const s = { n, t: Date.now(), lin: JSON.parse(JSON.stringify(venda.lin)), pag: venda.pag, rec: r2(rec), troco: din ? r2(Math.max(0, rec - T.total)) : 0,
       cartao: venda.cartao, doc: venda.doc, obs: venda.obs, sub: T.sub, taxaUn: T.un, taxaVal, taxa: T.taxa, total: T.total, estado: 'ok' };
-    await kvSet('pv_' + pad(n), s);          // gravada de imediato: não se perde se faltar a luz
+    // gravada de imediato (não se perde se faltar a luz) e nunca por cima de outra venda com o mesmo número
+    for (let i = 0; !(await kvAdd('pv_' + pad(s.n), s)); i++) { if (i > 50) throw new Error('não consegui numerar a venda'); s.n = ++n; }
     await kvDel('pos_rascunho');
-    mostrarRecibo(s, true);
+    mostrarRecibo(s, true); $('#pagbox').classList.remove('aberto');
     venda = novaVenda(); ultimaLinha = null;
     copiaDia(s.t);   // cópia para a pasta (sem esperar)
   } catch (e) { toast('ERRO ao guardar a venda: ' + e.message, 8000); }
@@ -767,6 +971,7 @@ function pastaUI() {
     erro: ['⚠️ Cópia falhou (' + pastaErro + '): clica para tentar de novo', '#ff8a80']
   }[pastaEstado];
   b.textContent = t[0]; b.style.color = t[1]; b.disabled = pastaEstado === 'indisponivel';
+  b.hidden = pastaEstado === 'indisponivel' && telemovel();   // no telemóvel esta cópia não existe: não ocupa espaço
 }
 async function pastaInit() {
   if (!temFS) return pastaUI();
@@ -829,6 +1034,7 @@ window.addEventListener('beforeunload', e => { if (venda.lin.length) { e.prevent
 
 /* ---- arranque ---- */
 (async function init() {
+  janelaUnica('bomdia-pos');
   $('#vd-dia').value = dataStr(Date.now());
   try {
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
