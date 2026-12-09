@@ -51,6 +51,8 @@
   .chk input{width:22px;height:22px}
   #cam{position:fixed;inset:0;background:#000;z-index:20;display:none;flex-direction:column}
   #cam.on{display:flex}
+  #toast{pointer-events:none}
+  body.camon #toast{top:calc(84px + env(safe-area-inset-top));bottom:auto}   /* com a câmara aberta, as mensagens vão para cima e não tapam o Cancelar */
   #cam video{flex:1;width:100%;object-fit:cover}
   #cam .mira{position:absolute;left:10%;right:10%;top:35%;height:22%;border:3px solid #4cf;border-radius:10px;box-shadow:0 0 0 999px #0005;pointer-events:none}
   #cam button{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);background:#fff;color:#000;padding:14px 28px}
@@ -225,6 +227,63 @@ async function kvSet(k, v) {
 async function kvDel(k) {
   const d = await db();
   return new Promise((res, rej) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
+}
+
+// gravação segura: só grava uma chave depois de a ter lido com kvLerV, e recusa se outra janela a gravou entretanto
+const kvRev = {};
+let janelaBloqueada = false;
+async function kvLerV(k) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const t = d.transaction('kv'), s = t.objectStore('kv'), a = s.get(k), b = s.get(k + '@rev');
+    t.oncomplete = () => { kvRev[k] = b.result || 0; res(a.result); }; t.onerror = () => rej(t.error);
+  });
+}
+async function kvGravarV(k, v) {
+  if (janelaBloqueada) throw Object.assign(new Error('A app está aberta noutra janela.'), { janela: true });
+  if (!(k in kvRev)) throw new Error('os dados guardados ainda não foram lidos');
+  const d = await db();
+  return new Promise((res, rej) => {
+    const t = d.transaction('kv', 'readwrite'), s = t.objectStore('kv'), q = s.get(k + '@rev'); let conflito = false;
+    q.onsuccess = () => { const rv = q.result || 0; if (rv !== kvRev[k]) { conflito = true; t.abort(); return; } s.put(v, k); s.put(rv + 1, k + '@rev'); };
+    t.oncomplete = () => { kvRev[k]++; res(); };
+    t.onabort = () => rej(conflito ? Object.assign(new Error('Os dados foram alterados noutra janela da app.'), { conflito: true }) : (t.error || new Error('gravação cancelada')));
+  });
+}
+// acrescenta uma chave nova sem nunca escrever por cima de uma que já exista (devolve false se já existir)
+async function kvAdd(k, v) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const t = d.transaction('kv', 'readwrite'), q = t.objectStore('kv').add(v, k); let existe = false;
+    q.onerror = e => { if (q.error && q.error.name === 'ConstraintError') { existe = true; e.preventDefault(); } };
+    t.oncomplete = () => res(!existe); t.onabort = () => existe ? res(false) : rej(t.error);
+  });
+}
+async function erroGravar(e) {
+  console.error(e);
+  if (e && (e.conflito || e.janela)) { janelaAviso(); return; }
+  toast('⚠ NÃO FOI GRAVADO: ' + (e && e.message ? e.message : e) + '. Fecha e volta a abrir a app.', 9000);
+}
+// só uma janela/separador de cada vez pode gravar (evita que duas janelas apaguem o trabalho uma da outra)
+function janelaAviso() {
+  janelaBloqueada = true;
+  let o = document.getElementById('janela-ov');
+  if (!o) {
+    o = document.createElement('div'); o.id = 'janela-ov';
+    o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.88);color:#fff;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;font:18px/1.4 Arial,sans-serif';
+    o.innerHTML = '<div style="font-size:42px">⚠</div><p><b>Esta app está aberta noutra janela ou separador.</b></p><p style="font-size:15px">Para não perder dados, só uma janela pode estar a trabalhar de cada vez. Fecha a outra, ou usa esta.</p><button id="janela-usar" style="margin-top:14px;padding:14px 22px;font-size:18px;border:0;border-radius:10px;background:#ffd400;color:#111;font-weight:bold">Usar esta janela</button>';
+    document.body.appendChild(o);
+    o.querySelector('#janela-usar').onclick = () => { try { sessionStorage.setItem('janelaRoubar', '1'); } catch (e) { } location.reload(); };
+  }
+  o.style.display = 'flex';
+}
+function janelaUnica(nome) {
+  if (!navigator.locks || !navigator.locks.request) return;
+  let roubar = false; try { roubar = sessionStorage.getItem('janelaRoubar') === '1'; sessionStorage.removeItem('janelaRoubar'); } catch (e) { }
+  navigator.locks.request(nome, roubar ? { steal: true } : { ifAvailable: true }, lock => {
+    if (!lock) { janelaAviso(); return; }
+    return new Promise(() => { });   // fica com a janela até fechar
+  }).catch(e => { if (e && e.name === 'AbortError') janelaAviso(); });
 }
 
 function toast(t, ms) {
@@ -433,9 +492,23 @@ function resolver(lido, usar, src) {
 }
 
 /* ---------- GS1-128: validade, lote e unidades da caixa ---------- */
-const VERSAO = 'v32', VERSAO_DATA = '05/12/2026 22:00';
+const VERSAO = 'v37', VERSAO_DATA = '09/12/2026 00:45';
 // Novidades de cada versão em relação à anterior (a mais recente primeiro). Acrescenta aqui a cada versão nova.
 const NOVIDADES = [
+  { v: 'v37', data: '09/12/2026 00:45', itens: [
+    'POS de emergência adapta-se ao telemóvel: botão 📷 Ler código (com som), artigos em cartões, total e botão Pagar fixos no fundo, pagamento numa folha que sobe. No computador fica igual.' ] },
+  { v: 'v36', data: '09/12/2026 00:15', itens: [
+    'Com a câmara aberta, as mensagens aparecem em cima e já não tapam o botão Cancelar.',
+    'O número de linhas do documento (no seletor) atualiza logo ao picar.' ] },
+  { v: 'v35', data: '09/12/2026 01:00', itens: [
+    'Guias/Inventário: artigos de balança e caixas GS1 já picados funcionam como os outros: aparece a quantidade da linha anterior e as opções Somar / Nova linha / Alterar (e o peso da etiqueta nova fica indicado).' ] },
+  { v: 'v34', data: '09/12/2026 00:30', itens: [
+    'Segurança dos dados: se a app falhar a ler o que está guardado, já não grava por cima; cópia de segurança das guias/inventários a cada arranque, recuperada sozinha se for preciso.',
+    'Só uma janela de cada vez: se a app (ou o POS) estiver aberta noutra janela ou separador, aparece um aviso com o botão «Usar esta janela».',
+    'O telemóvel passa a guardar os dados da app de forma permanente (não os apaga quando falta espaço).',
+    'Faturas: ao picar uma linha já picada, escolhes Somar, Nova linha ou Alterar. O .plt das faturas leva no fim a linha VALOR DEPOSITO com o total da taxa Volta.' ] },
+  { v: 'v33', data: '05/12/2026 22:30', itens: [
+    'Câmara: leituras vazias já não tocam o bip nem fecham a câmara; se um código não abrir, a app mostra o código lido e o motivo.' ] },
   { v: 'v32', data: '05/12/2026 22:00', itens: [
     'Guias/Inventário: o .plt já não junta linhas. Cada linha da guia sai separada, pela ordem do ficheiro; «Somar à linha» continua a somar na mesma linha e «Nova linha» sai como linha separada.' ] },
   { v: 'v31', data: '05/12/2026 21:00', itens: [
@@ -588,7 +661,7 @@ function lerCodigo() {
     const fim = val => {
       clearInterval(camTimer);
       if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
-      v.srcObject = null; ov.classList.remove('on'); resolve(val);
+      v.srcObject = null; ov.classList.remove('on'); document.body.classList.remove('camon'); resolve(val);
     };
     $('#cam-x').onclick = () => fim(null);
     audioPronto();
@@ -599,7 +672,7 @@ function lerCodigo() {
       camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
     } catch (e) { toast('Sem acesso à câmara: ' + e.message, 4000); return resolve(null); }
     v.srcObject = camStream; try { await v.play(); } catch (e) { }
-    ov.classList.add('on');
+    ov.classList.add('on'); document.body.classList.add('camon');
     try {
       const trk = camStream.getVideoTracks()[0];
       const caps = trk.getCapabilities ? trk.getCapabilities() : {};
@@ -619,7 +692,16 @@ function lerCodigo() {
     let busy = false;
     camTimer = setInterval(async () => {
       if (busy || v.readyState < 2) return; busy = true;
-      try { const r = await det.detect(v); if (r.length) { const cod = r[0].rawValue, ok = codigoConhecido(cod); if (navigator.vibrate) navigator.vibrate(ok ? 60 : [120, 80, 120]); bip(ok); fim(cod); } } catch (e) { }
+      try {
+        const r = await det.detect(v);
+        const cod = r.length ? String(r[0].rawValue || '') : '';
+        if (limpar(cod)) {   // leituras vazias ou só com caracteres invisíveis são ignoradas: continua a procurar
+          let ok = false;
+          try { ok = codigoConhecido(cod); } catch (e) { }
+          try { if (navigator.vibrate) navigator.vibrate(ok ? 60 : [120, 80, 120]); bip(ok); } catch (e) { }
+          fim(cod);
+        }
+      } catch (e) { }
       busy = false;
     }, 150);
   });
@@ -694,7 +776,8 @@ function novoDoc(nome, arm) {
   const d = { id: 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), nome, arm: arm || '', leit: [], t: Date.now(), exp: null };
   docs.push(d); return d;
 }
-function salvarLeit() { const d = docAtual(); if (d) d.leit = leit; return kvSet('docs', docs); }
+const gravarDocs = () => kvGravarV('docs', docs).catch(erroGravar);
+function salvarLeit() { const d = docAtual(); if (d) d.leit = leit; try { renderDocs(); } catch (e) { } return gravarDocs(); }
 function renderDocs() {
   $('#dc-sel').innerHTML = docs.map(d => '<option value="' + esc(d.id) + '">' + esc(d.nome) + ' · ' + d.leit.length + ' linhas' + (d.exp ? ' · ✔ exportado' : '') + '</option>').join('');
   $('#dc-sel').value = docId;
@@ -703,7 +786,7 @@ function abrirDoc(id) {
   const d = docs.find(x => x.id === id) || docs[0];
   docId = d.id; leit = d.leit;
   leit.forEach(l => { if (!l.id) l.id = novoId(); });   // leituras de versões anteriores não tinham identificador
-  { const sel = $('#iv-arm'), a = d.arm || '1'; if (![...sel.options].some(o => o.value === a)) sel.add(new Option(a + ' (antigo)', a)); sel.value = a; if (d.arm !== a) { d.arm = a; kvSet('docs', docs); } }
+  { const sel = $('#iv-arm'), a = d.arm || '1'; if (![...sel.options].some(o => o.value === a)) sel.add(new Option(a + ' (antigo)', a)); sel.value = a; if (d.arm !== a) { d.arm = a; gravarDocs(); } }
   kvSet('docId', docId);
   ivFechar(); renderDocs(); resumo(); renderLeituras();
 }
@@ -715,21 +798,21 @@ $('#dc-new').addEventListener('click', async () => {
   if (!nome.trim()) { toast('Escreve um nome para o documento.'); return; }
   await salvarLeit();
   const d = novoDoc(nome.trim(), (docAtual() || {}).arm || '');
-  await kvSet('docs', docs); abrirDoc(d.id);
+  await gravarDocs(); abrirDoc(d.id);
   toast('Documento "' + d.nome + '" criado.');
 });
 $('#dc-ren').addEventListener('click', async () => {
   const d = docAtual(); if (!d) return;
   const nome = await dlg('Novo nome do documento:', d.nome);
   if (nome === null || !nome.trim()) return;
-  d.nome = nome.trim(); await kvSet('docs', docs); renderDocs();
+  d.nome = nome.trim(); await gravarDocs(); renderDocs();
 });
 $('#dc-del').addEventListener('click', async () => {
   const d = docAtual(); if (!d) return;
   if (!await dlg('Apagar o documento "' + d.nome + '" e as suas ' + d.leit.length + ' linhas? Esta ação não se desfaz.')) return;
   docs = docs.filter(x => x !== d);
   if (!docs.length) novoDoc('Inventário', '');
-  await kvSet('docs', docs); abrirDoc(docs[0].id);
+  await gravarDocs(); abrirDoc(docs[0].id);
 });
 const fmtQ = n => String(Math.round(n * 1000) / 1000).replace('.', ',');
 
@@ -788,10 +871,18 @@ function atualizarPainel(manterQtd) {
   $('#iv-save').textContent = ex ? (cur.entry ? '✏️ Alterar esta linha' : '✏️ Alterar a última linha') : 'Guardar';
   $('#iv-add').hidden = !ex; $('#iv-new').hidden = !ex;
   $('#iv-usar').checked = cur.usar;
-  if (!manterQtd) $('#iv-qtd').value = cur.balq ? (cur.balq.kg != null ? fmtQ(cur.balq.kg) : '') : (cur.gs && cur.gs.unid != null ? fmtQ(cur.gs.unid) : (ex ? fmtQ(ex.qtd) : '1'));
+  // quantidade que vem da própria etiqueta (peso da balança ou unidades da caixa GS1)
+  const qEtq = cur.balq ? (cur.balq.kg != null ? cur.balq.kg : null) : (cur.gs && cur.gs.unid != null ? cur.gs.unid : null);
+  // artigo já picado: igual aos artigos normais, mostra a quantidade da linha existente e as opções Somar / Nova linha / Alterar
+  if (!manterQtd) $('#iv-qtd').value = ex ? fmtQ(ex.qtd) : (qEtq != null ? fmtQ(qEtq) : (cur.balq ? '' : '1'));
+  if (ex && qEtq != null) $('#iv-exist').textContent += ' · esta etiqueta: ' + fmtQ(qEtq) + (cur.balq ? ' kg' : ' un.');
   mostrarDep();
 }
 function ivAbrir(raw, entry) {
+  try { ivAbrirX(raw, entry); }
+  catch (e) { toast('Não consegui abrir este código (' + String(raw).slice(0, 40) + '): ' + e.message, 7000); console.error(e); }
+}
+function ivAbrirX(raw, entry) {
   const lido = limpar(raw); if (!lido) return;
   irPara('inv'); ivSugestoes('');
   const gs = entry ? null : infoGS1(parseGS1(raw));
@@ -873,7 +964,7 @@ $('#iv-volta').addEventListener('change', async e => {
 });
 $('#iv-qtd').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ivGuardar('subst'); } });
 $('#iv-dias').addEventListener('input', e => { kvSet('avisoDias', e.target.value.trim()); if (cur && cur.gs) mostrarGS1(cur.gs); });
-$('#iv-arm').addEventListener('change', e => { const d = docAtual(); if (d) { d.arm = e.target.value.trim(); kvSet('docs', docs); } });
+$('#iv-arm').addEventListener('change', e => { const d = docAtual(); if (d) { d.arm = e.target.value.trim(); gravarDocs(); } });
 
 /* ---------- LEITURAS e exportação ---------- */
 function precoDe(l) { const a = lookup(l.final); return a && a.preco ? fmtPreco(a.preco) + (a.dep > 0 ? ' · ♻️ ' + eur(a.dep * l.qtd) : '') : ''; }
@@ -1109,17 +1200,32 @@ $('#ar-upd').addEventListener('click', async () => {
 
 /* ---------- arranque ---------- */
 (async function init() {
+  janelaUnica('bomdia-app');
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }   // pede ao telemóvel para não apagar os dados
+  // 1.º as guias/inventários, à parte: se esta leitura falhar, a app não grava nada por cima
+  let docsOk = false;
   try {
-    artigos = (await kvGet('artigos')) || []; indexar(); infoArtigos(await kvGet('artigosData'));
-    docs = (await kvGet('docs')) || [];
+    docs = (await kvLerV('docs')) || [];
+    if (!docs.length) {   // nada guardado: tenta a cópia de segurança, senão é a primeira vez
+      const bak = await kvGet('docs_bak');
+      if (bak && bak.length) { docs = bak; await kvGravarV('docs', docs); setTimeout(() => toast('Guias/inventários recuperados da cópia de segurança.', 6000), 1500); }
+    }
     if (!docs.length) {   // primeira vez (ou versão antiga): cria o primeiro documento e aproveita leituras antigas
       const d = novoDoc('Inventário', (await kvGet('arm')) || '');
       const antigas = await kvGet('leit'); if (antigas && antigas.length) d.leit = antigas;
-      await kvSet('docs', docs);
+      await kvGravarV('docs', docs);
     }
+    docsOk = true;
+    if (docs.some(d => d.leit && d.leit.length)) kvSet('docs_bak', docs).catch(() => { });   // cópia de segurança a cada arranque
+  } catch (e) {
+    docs = []; delete kvRev.docs;
+    setTimeout(() => toast('⚠ Não consegui ler as guias/inventários guardados (' + e.message + '). Não piques nada: fecha e volta a abrir a app.', 15000), 300);
+  }
+  try {
+    artigos = (await kvGet('artigos')) || []; indexar(); infoArtigos(await kvGet('artigosData'));
     voltaSet = new Set((await kvGet('volta')) || []); codTaxa = (await kvGet('codTaxa')) || 'VALOR DEPOSITO'; $('#cfg-taxa').value = codTaxa;
     const guardado = await kvGet('docId');
-    abrirDoc(docs.some(d => d.id === guardado) ? guardado : docs[0].id);
+    if (docsOk) abrirDoc(docs.some(d => d.id === guardado) ? guardado : docs[0].id);
     $('#ex-email').value = (await kvGet('email')) || '';
     envioProprio = { url: (await kvGet('envioUrl')) || '', chave: (await kvGet('envioChave')) || '' };
     $('#cfg-url').value = envioProprio.url; $('#cfg-chave').value = envioProprio.chave;
