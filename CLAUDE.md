@@ -37,3 +37,31 @@ App web (PWA) da loja **Bom Dia São Jorge** (Calheta, São Jorge, Açores), pub
 2. Mudar o nome da cache em `sw.js`.
 3. Se mexeste no POS ou nas partes partilhadas do `index.html`, correr `python3 build/assemble.py`.
 4. Correr `testes/correr.sh`.
+
+## Compras automáticas (em desenho — ainda não feito)
+Decidido com o Fábio (dezembro 2026). Ecrã novo «Compras» na app.
+
+**Dados** (3 consultas SQL ao Eticadata, só leitura; ficheiros separados do `artigos.csv`, carregados na app e guardados só no telemóvel — **nunca no GitHub**, têm custos e vendas):
+1. Faturas de fornecedor do último ano (data, nº, fornecedor, total) → lista de fornecedores e frequência/dia de cada um (descoberta automática; o utilizador confirma).
+2. Compras por artigo e fornecedor (último ano): último preço e **custo com encargos** (o transporte é pago à parte e o ERP gera um encargo sobre o artigo — comparar fornecedores por este custo).
+3. Vendas por **semana**, por artigo e armazém, **últimos 3 anos** (há 15 anos no ERP, mas não usar tudo). Consulta grande corre uma vez, fora de horas; depois só o último mês (a app junta ao histórico). Testar primeiro com 1 mês e contar linhas antes.
+- Estado: à espera do resultado da consulta `INFORMATION_SCHEMA.COLUMNS` (tabelas `%Compra%`, `%Venda%`, `%Fornec%`, `%Encarg%`) ou do SQL do `artigos.csv` para escrever as consultas finais. Não inventar nomes de tabelas.
+
+**Fornecedores**
+- Analisar só artigos comprados no último ano. Vários fornecedores vendem o mesmo artigo: escolher o mais barato (com encargos), com troca manual.
+- **Semanais** (2 neste momento): encomenda **separada por loja**, entregam em cada loja.
+- **Mensais / bimestrais** (exterior): **uma encomenda para as duas lojas**; chega **toda ao Vales** (arm. 1); a app sugere quanto passar para o Cais conforme vendas e stock; o utilizador faz guia de transferência no ERP (mais tarde a app pode gerar o `.plt`).
+- Se um mensal é mais barato, sugerir comprar-lhe para o ciclo todo e deixar o semanal para urgências (se a diferença for pequena, preferir o semanal).
+
+**Cálculo**
+- Quantidade = previsão de vendas até à entrega seguinte + margem de segurança − stock, arredondada à caixa («Qtd embalagem»).
+- Previsão: mesmas semanas dos anos anteriores × ritmo deste ano (últimas semanas vs. mesmas semanas do ano passado).
+- Épocas: verão (águas/refrigerantes), Natal (data fixa), **Páscoa e Espírito Santo alinhados pela data da Páscoa** (não pela semana do calendário). Artigos só de época: zero fora dela e aviso perto do fim para não comprar mais.
+- Validade curta: não comprar para meses (por confirmar quais).
+
+**Artigos parados**
+- Parado numa loja e a vender na outra com pouco stock → sugerir transferência.
+- Antes de comprar a um semanal, ver se a outra loja tem a mais.
+- Parados nas duas lojas (fora de época não conta) → lista para promoção / deixar de comprar.
+
+**Fora por agora:** enviar as encomendas aos fornecedores. A decisão final é sempre do utilizador (a app só sugere).
