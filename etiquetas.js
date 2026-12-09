@@ -183,7 +183,7 @@ function etqMontar() {
   $('#etq').innerHTML =
     '<div class="card" style="margin-top:0"><div class="big">🏷 Etiquetas de prateleira</div><div class="muted">65 × 35 mm · 24 por folha A4 (3 × 8)</div>' +
     '<label>Juntar os artigos de uma guia</label><div class="row"><select id="etq-doc" style="flex:3"></select><button class="pri" id="etq-doc-ok" style="flex:1">Juntar</button></div>' +
-    '<label>Ou acrescentar um artigo</label><div class="row"><input type="search" id="etq-in" placeholder="Código ou nome (Enter)" autocomplete="off" style="flex:3"><button class="sec" id="etq-cam" style="flex:1">📷</button></div>' +
+    '<label>Ou acrescentar um artigo</label><div class="row"><input type="search" id="etq-in" placeholder="Código ou nome (Enter)" autocomplete="off" style="flex:3"><button class="pri" id="etq-cam" style="flex:1" title="Ler código com a câmara">📷</button></div>' +
     '<div id="etq-res"></div></div>' +
     '<div id="etq-lista"></div>' +
     '<div class="card" id="etq-fim" hidden><div id="etq-res2" class="muted"></div>' +
@@ -203,7 +203,8 @@ function etqMontar() {
 async function etqAbrir() {
   etqMontar();
   if (!etqCarregado) { etqCarregado = true; try { etqs = (await kvGet('etqLista')) || []; etqOver = (await kvGet('etqOver')) || {}; } catch (e) { } }
-  $('#etq-doc').innerHTML = docs.map(d => '<option value="' + esc(d.id) + '">' + esc(d.nome) + ' · ' + d.leit.length + ' linhas</option>').join('');
+  $('#etq-doc').innerHTML = docs.length ? docs.map(d => '<option value="' + esc(d.id) + '">' + esc(d.nome) + ' · ' + d.leit.length + ' linhas</option>').join('') : '<option value="">(não há guias)</option>';
+  $('#etq-doc').disabled = $('#etq-doc-ok').disabled = !docs.length;
   if (docId) $('#etq-doc').value = docId;
   await etqCarregarImgs(); etqRender();
 }
