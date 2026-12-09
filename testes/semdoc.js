@@ -1,0 +1,22 @@
+const { chromium } = require('playwright'); const http=require('http'),fs=require('fs'),path=require('path');
+const root=require('path').resolve(__dirname,'..');
+const srv=http.createServer((q,r)=>{const u=q.url.split('?')[0];const f=path.join(root,u==='/'?'index.html':u);if(!fs.existsSync(f)){r.writeHead(404);return r.end();}
+const t={'.html':'text/html','.js':'text/javascript','.csv':'text/csv','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.mjs':'text/javascript'}[path.extname(f)]||'text/plain';r.writeHead(200,{'Content-Type':t});r.end(fs.readFileSync(f));}).listen(8209);
+let fl=0;const ok=(c,m)=>{console.log((c?'OK   ':'FALHA')+' '+m);if(!c)fl++;};
+(async()=>{const b=await chromium.launch();const p=await (await b.newContext({viewport:{width:390,height:844}})).newPage();const er=[];p.on('pageerror',e=>er.push(e.message));
+await p.addInitScript(()=>{window.__semDocTeste=1});
+await p.goto('http://localhost:8209/');await p.waitForFunction(()=>typeof artigos!=='undefined'&&artigos.length>1000,null,{timeout:40000});await p.waitForTimeout(700);
+await p.click('[data-t=inv]');
+ok(await p.evaluate(()=>docs.length)===0,'1.ª abertura: nenhum documento criado sozinho');
+ok(await p.isVisible('#iv-novodoc')&&!(await p.isVisible('#iv-cam'))&&!(await p.isVisible('#iv-fim')),'mostra só «Novo documento» (sem Ler código nem Terminar)');
+await p.screenshot({path:'/tmp/etq/semdoc.png'});
+const c=await p.evaluate(()=>artigos.find(a=>a.bar&&a.bar.length===13).bar);
+await p.evaluate(x=>ivAbrir(x),c);ok(await p.evaluate(()=>leit.length===0&&$('#iv-panel').hidden),'sem documento não deixa picar');
+await p.click('#iv-novodoc');await p.click('[data-tipo=inv]');await p.fill('#wz-nome','Inventário Loja');await p.click('#wz-s');await p.click('[data-arm="3"]');await p.click('#wz-s');await p.waitForTimeout(300);
+ok(await p.isVisible('#iv-cam')&&await p.evaluate(()=>docAtual().nome==='Inventário Loja'&&docAtual().arm==='3'),'criado pelo assistente e pronto a picar');
+await p.evaluate(x=>ivAbrir(x),c);await p.waitForTimeout(100);await p.click('#iv-save');await p.waitForTimeout(150);
+await p.click('#dc-trocar');p.once('dialog',d=>d.accept());await p.click('#dc-del');await p.waitForTimeout(150);await p.click('#dlg-ok').catch(()=>{});await p.waitForTimeout(400);
+ok(await p.evaluate(()=>docs.length)===0&&await p.isVisible('#iv-novodoc'),'apagar o último: volta ao ecrã «Ainda não há…», sem «Inventário» automático');
+await p.reload();await p.waitForFunction(()=>typeof artigos!=='undefined'&&artigos.length>1000);await p.waitForTimeout(700);await p.click('[data-t=inv]');
+ok(await p.evaluate(()=>docs.length)===0&&await p.isVisible('#iv-novodoc'),'continua sem documentos depois de recarregar');
+console.log(er);await b.close();srv.close();process.exit(fl?1:0)})();
