@@ -555,9 +555,13 @@ function resolver(lido, usar, src) {
 }
 
 /* ---------- GS1-128: validade, lote e unidades da caixa ---------- */
-const VERSAO = 'v40', VERSAO_DATA = '09/12/2026 02:01';
+const VERSAO = 'v41', VERSAO_DATA = '09/12/2026 02:19';
 // Novidades de cada versão em relação à anterior (a mais recente primeiro). Acrescenta aqui a cada versão nova.
 const NOVIDADES = [
+  { v: 'v41', data: '09/12/2026 02:19', itens: [
+    'Corrigido: uma guia ou inventário apagado já não volta a aparecer ao reabrir a app (vinha da cópia de segurança).',
+    'Ao apagar uma guia que ainda não foi transferida nem enviada (.plt), aparece um aviso «ATENÇÃO» antes de apagar. Também avisa se a guia foi alterada depois de exportar.',
+    'A guia alterada depois de exportar mostra «alterado depois de exportar» em vez de «✔ exportado».' ] },
   { v: 'v40', data: '09/12/2026 02:01', itens: [
     'Pesquisa por nome: aparecem primeiro os artigos com mais stock (soma dos dois armazéns).',
     'Stock numa linha própria, com os nomes Vales e Cais: verde se há, cinzento se é 0, vermelho se é negativo.',
@@ -857,15 +861,15 @@ function novoDoc(nome, arm) {
   docs.push(d); return d;
 }
 const gravarDocs = () => kvGravarV('docs', docs).catch(erroGravar);
-function salvarLeit() { const d = docAtual(); if (d) d.leit = leit; try { renderDocs(); } catch (e) { } return gravarDocs(); }
+function salvarLeit() { const d = docAtual(); if (d) { d.leit = leit; d.mod = Date.now(); } try { renderDocs(); } catch (e) { } return gravarDocs(); }
 const tipoDoc = d => d.tipo || (/invent/i.test(d.nome) ? 'inv' : 'guia');
 const nomeArm = a => { const o = [...$('#iv-arm').options].find(x => x.value === String(a)); return o ? o.textContent.replace(/^\d+\s*·\s*/, '') : ''; };
 function renderDocs() {
-  $('#dc-sel').innerHTML = docs.map(d => '<option value="' + esc(d.id) + '">' + (tipoDoc(d) === 'inv' ? '📋 ' : '📦 ') + esc(d.nome) + ' · ' + d.leit.length + ' linhas' + (d.exp ? ' · ✔ exportado' : '') + '</option>').join('');
+  $('#dc-sel').innerHTML = docs.map(d => '<option value="' + esc(d.id) + '">' + (tipoDoc(d) === 'inv' ? '📋 ' : '📦 ') + esc(d.nome) + ' · ' + d.leit.length + ' linhas' + (porExportar(d) ? (d.exp ? ' · alterado depois de exportar' : '') : d.exp ? ' · ✔ exportado' : '') + '</option>').join('');
   $('#dc-sel').value = docId;
   const d = docAtual(); if (!d) return;
   $('#dc-tit').textContent = (tipoDoc(d) === 'inv' ? '📋 ' : '📦 ') + d.nome;
-  $('#dc-sub').textContent = 'Armazém ' + (d.arm || '1') + ' · ' + nomeArm(d.arm || '1') + ' · ' + d.leit.length + (d.leit.length === 1 ? ' linha' : ' linhas') + (d.exp ? ' · ✔ enviado' : '');
+  $('#dc-sub').textContent = 'Armazém ' + (d.arm || '1') + ' · ' + nomeArm(d.arm || '1') + ' · ' + d.leit.length + (d.leit.length === 1 ? ' linha' : ' linhas') + (porExportar(d) ? (d.exp ? ' · alterado depois de enviar' : '') : d.exp ? ' · ✔ enviado' : '');
 }
 $('#dc-trocar').addEventListener('click', () => { const m = $('#dc-mais'); m.hidden = !m.hidden; $('#dc-trocar').textContent = m.hidden ? 'Trocar' : 'Fechar'; });
 $('#iv-fim').addEventListener('click', () => { const c = $('#ex-card'); c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.remove('destaque'); void c.offsetWidth; c.classList.add('destaque'); });
@@ -941,7 +945,9 @@ function abrirDoc(id) {
   kvSet('docId', docId);
   ivFechar(); renderDocs(); resumo(); renderLeituras();
 }
-function marcarExportado() { const d = docAtual(); if (d) { d.exp = Date.now(); salvarLeit(); renderDocs(); } }
+function marcarExportado() { const d = docAtual(); if (d) { d.leit = leit; d.exp = d.mod = Date.now(); gravarDocs(); renderDocs(); } }
+// tem linhas que ainda não saíram num ficheiro .plt (nunca exportado, ou alterado depois de exportar)
+const porExportar = d => !!(d && d.leit && d.leit.length && (!d.exp || (d.mod && d.mod > d.exp)));
 $('#dc-sel').addEventListener('change', e => abrirDoc(e.target.value));
 $('#iv-novodoc').addEventListener('click', () => $('#dc-new').click());
 $('#dc-new').addEventListener('click', async () => {
@@ -962,9 +968,14 @@ $('#dc-ren').addEventListener('click', async () => {
 });
 $('#dc-del').addEventListener('click', async () => {
   const d = docAtual(); if (!d) return;
-  if (!await dlg('Apagar o documento "' + d.nome + '" e as suas ' + d.leit.length + ' linhas? Esta ação não se desfaz.')) return;
+  const msg = porExportar(d)
+    ? '⚠️ ATENÇÃO: "' + d.nome + '" ' + (d.exp ? 'foi alterado depois de exportar e as alterações ainda não saíram' : 'ainda não foi transferido nem enviado') + ' no ficheiro .plt.\n\nSe apagares, perdes as ' + d.leit.length + ' linhas e não as consegues importar no ERP.\n\nApagar mesmo assim?'
+    : 'Apagar o documento "' + d.nome + '" e as suas ' + d.leit.length + ' linhas? Esta ação não se desfaz.';
+  if (!await dlg(msg)) return;
   docs = docs.filter(x => x !== d);
   await gravarDocs(); abrirDoc(docs.length ? docs[0].id : null);
+  // tira-o também da cópia de segurança, senão volta a aparecer ao abrir a app sem documentos
+  try { if (!docs.length) await kvDel('docs_bak'); else { const bak = await kvGet('docs_bak'); if (bak && bak.length) await kvSet('docs_bak', bak.filter(x => x.id !== d.id)); } } catch (e) { }
 });
 const fmtQ = n => String(Math.round(n * 1000) / 1000).replace('.', ',');
 
@@ -1373,7 +1384,7 @@ $('#ar-upd').addEventListener('click', async () => {
       await kvGravarV('docs', docs);
     }
     docsOk = true;
-    if (docs.some(d => d.leit && d.leit.length)) kvSet('docs_bak', docs).catch(() => { });   // cópia de segurança a cada arranque
+    if (docs.length) kvSet('docs_bak', docs).catch(() => { });   // cópia de segurança a cada arranque (sempre com os documentos atuais)
   } catch (e) {
     docs = []; delete kvRev.docs;
     setTimeout(() => aviso('Não consegui ler as guias/inventários guardados', e.message + ' · Não piques nada: fecha e volta a abrir a app.'), 300);
