@@ -286,6 +286,7 @@ function ftMontar() {
   $('#fat').innerHTML =
     '<div class="card" style="margin-top:0"><label>Fatura</label><select id="ft-sel"></select>' +
     '<div class="row"><button class="pri" id="ft-new">➕ Nova fatura</button><button class="red" id="ft-del">🗑 Apagar</button></div></div>' +
+    '<div id="ft-vazio" class="vazio" hidden><div class="e">🧾</div><b style="font-size:18px">Ainda não há faturas</b><p>Toca em <b>➕ Nova fatura</b> e escolhe o ficheiro do fornecedor (Excel, PDF ou CSV). Depois picas os artigos que chegaram.</p></div>' +
 
     '<div id="ft-novo" class="card" hidden><div class="big">Nova fatura</div>' +
     '<label>Nome (ex: Riosfarias 53692)</label><input type="text" id="ftn-nome" autocomplete="off">' +
@@ -321,7 +322,8 @@ function ftMontar() {
     '<div class="row" style="margin-top:8px"><button class="sec" id="ftv-plt0">⚡ PLT sem picar</button><button class="sec" id="ftv-rel">📊 Terminar e ver relatório</button></div></div>' +
     '<div id="ftv-relat"></div>' +
     '<label>Mostrar</label><select id="ftv-filtro"><option value="todas">Todas as linhas</option><option value="porpicar">Por picar</option><option value="dif">Com diferenças</option><option value="novos">Artigos novos</option></select>' +
-    '<div id="ftv-lista"></div></div>';
+    '<div id="ftv-lista"></div>' +
+    '<button class="fim-fixo" id="ftv-fim">✅ Terminar e ver relatório</button></div>';
 
   $('#ft-sel').addEventListener('change', e => ftAbrir(e.target.value));
   $('#ft-new').addEventListener('click', ftNovoAbrir);
@@ -351,6 +353,7 @@ function ftMontar() {
   $('#ftp-qr').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ftConfirmar(false, ftJaPicado(ftCur) ? 'somar' : undefined); } });
   $('#ftv-plt0').addEventListener('click', () => ftExportar(true));
   $('#ftv-rel').addEventListener('click', ftRelatorio);
+  $('#ftv-fim').addEventListener('click', ftRelatorio);
 }
 
 async function ftAbrirSeparador() {
@@ -365,7 +368,7 @@ async function ftAbrirSeparador() {
 /* ---------- nova fatura ---------- */
 function ftNovoAbrir() {
   ftNovo = null; $('#ftn-nome').value = ''; $('#ftn-nome').dataset.base = ''; $('#ftn-arm').value = ''; $('#ftn-file').value = ''; $('#ftn-txt').value = ''; $('#ftn-prev').innerHTML = ''; $('#ftn-ok').disabled = true;
-  $('#ft-novo').hidden = false; $('#ftn-nome').focus(); window.scrollTo(0, 0);
+  $('#ft-novo').hidden = false; $('#ft-vazio').hidden = true; $('#ftn-nome').focus(); window.scrollTo(0, 0);
 }
 async function ftNovoFicheiro(e) {
   const f = e.target.files[0]; if (!f) return;
@@ -436,6 +439,7 @@ function ftRender() {
   $('#ft-sel').innerHTML = fts.length ? fts.map(f => '<option value="' + esc(f.id) + '">' + esc(f.nome) + ' · ' + f.linhas.length + ' linhas' + (f.exp ? ' · ✔ PLT gerado' : '') + '</option>').join('') : '<option value="">(nenhuma fatura)</option>';
   const f = ftAtual(); if (f) $('#ft-sel').value = f.id;
   $('#ft-vista').hidden = !f;
+  $('#ft-vazio').hidden = !!fts.length || !$('#ft-novo').hidden;
   if (!f) { return; }
   $('#ftv-nome').textContent = f.nome; $('#ftv-arm').value = f.arm;
   const pr = f.linhas.filter(l => !l.extra && ftEstado(l) === 'por').length, tot = f.linhas.filter(l => !l.extra).length;

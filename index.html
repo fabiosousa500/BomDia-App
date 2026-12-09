@@ -10,13 +10,48 @@
 <style>
   :root{--az:#1b1b1b;--ye:#FEC400;--cz:#666;--ok:#2e7d32;--er:#c62828;--am:#fff4d6}
   *{box-sizing:border-box}
-  body{margin:0;font-family:system-ui,Arial,sans-serif;font-size:16px;background:#f3f5f8;color:#1b1b1b;padding-bottom:80px}
+  body{margin:0;font-family:system-ui,Arial,sans-serif;font-size:16px;background:#f3f5f8;color:#1b1b1b;padding-bottom:calc(150px + env(safe-area-inset-bottom))}
   header{background:#000;color:#fff;height:56px;padding:6px 14px;position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between}
   header img{height:40px;display:block}
   header small{color:var(--ye);font-size:13px}
-  nav{display:flex;background:#fff;border-bottom:1px solid #ccd;position:sticky;top:56px;z-index:4}
-  nav button{flex:1;padding:12px 2px;border:0;background:none;font-size:13px;color:var(--cz);border-bottom:3px solid transparent}
-  nav button.on{color:#000;border-bottom-color:var(--ye);font-weight:bold}
+  /* menu fixo no fundo, como nas apps de telemóvel */
+  nav{display:flex;background:#fff;border-top:1px solid #ccd;position:fixed;left:0;right:0;bottom:0;z-index:15;padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -2px 8px #0001}
+  nav button{flex:1;padding:7px 2px 8px;border:0;border-radius:0;background:none;font-size:12px;color:var(--cz);box-shadow:inset 0 3px 0 transparent}
+  nav button i{font-style:normal;font-size:23px;display:block;line-height:1.15}
+  nav button.on{color:#000;font-weight:bold;box-shadow:inset 0 3px 0 var(--ye)}
+  #ajuda-b{background:#222;color:var(--ye);width:34px;height:34px;border-radius:50%;padding:0;font:bold 19px/34px Arial;margin-left:auto;margin-right:12px}
+  /* faixa de aviso importante: só fecha ao tocar */
+  #aviso{position:fixed;left:10px;right:10px;top:64px;z-index:25;background:var(--er);color:#fff;border-radius:12px;padding:12px 14px;font-weight:bold;box-shadow:0 4px 14px #0005;display:none}
+  #aviso small{display:block;font-weight:normal;margin-top:4px;opacity:.9}
+  body.camon #aviso{z-index:31}
+  /* cartão do documento aberto */
+  #doc-bar{background:#fff;border-radius:14px;padding:12px 14px;margin:0 0 12px;box-shadow:0 1px 3px #0002;border-left:7px solid var(--ye)}
+  #dc-resumo{display:flex;align-items:center;gap:10px}
+  #dc-resumo .t{flex:1;min-width:0} #dc-tit{font-size:18px;font-weight:bold;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #dc-trocar{padding:10px 12px;font-size:14px}
+  /* botão do fim, sempre à vista (escondido enquanto o painel da quantidade está aberto) */
+  .fim-fixo{position:fixed;left:12px;right:12px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:14;background:var(--ok);color:#fff;font-size:18px;font-weight:bold;padding:15px;box-shadow:0 4px 12px #0004}
+  #inv:has(#iv-panel:not([hidden])) .fim-fixo,#fat:has(#ftv-painel:not([hidden])) .fim-fixo,#fat:has(#ftv-assoc:not([hidden])) .fim-fixo{display:none}
+  .destaque{animation:destq 1.6s}
+  @keyframes destq{0%,60%{box-shadow:0 0 0 4px var(--ye)}100%{box-shadow:0 1px 3px #0002}}
+  /* estado do artigo no painel da quantidade */
+  .est{border-radius:10px;padding:10px 12px;font-weight:bold;margin:8px 0;font-size:15px}
+  .est.amar{background:#fff1c2;border:2px solid #f0b400}
+  .est.verde{background:#dff5e5;border:2px solid var(--ok);color:#174d24}
+  #iv-panel .row.tri{flex-direction:column}
+  #iv-panel .row.tri button{flex:1 1 auto;text-align:left}
+  #iv-panel button small{display:block;font-weight:normal;font-size:12px;opacity:.85}
+  #iv-qtd{font-size:28px;font-weight:bold;text-align:center;border:3px solid var(--ye)}
+  .vazio{text-align:center;color:#444;padding:24px 12px}
+  .vazio .e{font-size:48px}
+  /* ajuda e assistente */
+  .modal{position:fixed;inset:0;background:#000a;z-index:40;display:none;align-items:flex-end;justify-content:center}
+  .modal.on{display:flex}
+  .modal .box{background:#fff;width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
+  .passos{display:flex;gap:6px;margin:6px 0 14px}.passos i{flex:1;height:6px;border-radius:3px;background:#ddd}.passos i.on{background:var(--ye)}
+  .escolha{display:flex;gap:12px;align-items:center;background:#fff;border:2px solid #ddd;border-radius:14px;padding:14px;margin-bottom:10px;cursor:pointer;width:100%;text-align:left;color:#111}
+  .escolha.sel{border-color:var(--ye);background:#fffbe6}.escolha .e{font-size:30px}.escolha b{font-size:17px;display:block}.escolha small{color:#555}
+  .ajuda-p{display:flex;gap:12px;margin:10px 0}.ajuda-p b.n{flex:0 0 30px;height:30px;border-radius:50%;background:var(--ye);text-align:center;line-height:30px}
   section{display:none;padding:12px}
   section.on{display:block}
   input[type=text],input[type=search],select{width:100%;font-size:18px;padding:12px;border:1px solid #bbb;border-radius:8px;background:#fff;margin:4px 0 8px}
@@ -58,7 +93,7 @@
   #cam button{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);background:#fff;color:#000;padding:14px 28px}
   #cam #cam-s{top:calc(16px + env(safe-area-inset-top));left:16px;bottom:auto;transform:none;font-size:26px;padding:10px 16px;border-radius:50%;z-index:2}
   #cam #cam-t{top:calc(16px + env(safe-area-inset-top));right:16px;bottom:auto;left:auto;transform:none;font-size:26px;padding:10px 16px;border-radius:50%;z-index:2}
-  #toast{position:fixed;left:12px;right:12px;bottom:16px;background:#222;color:#fff;padding:12px;border-radius:8px;z-index:30;display:none;text-align:center}
+  #toast{position:fixed;left:12px;right:12px;bottom:calc(136px + env(safe-area-inset-bottom));background:#222;color:#fff;padding:12px;border-radius:8px;z-index:30;display:none;text-align:center}
   .stat{display:flex;gap:10px}
   .stat div{flex:1;background:#fff;border-radius:8px;padding:8px;text-align:center}
   .stat b{display:block;font-size:20px;color:var(--az)}
@@ -73,23 +108,17 @@
 </style>
 </head>
 <body>
-<header><img src="logo.png" alt="Bom Dia São Jorge" id="logo"><small id="hd-info">sem artigos carregados</small></header>
+<header><img src="logo.png" alt="Bom Dia São Jorge" id="logo"><button id="ajuda-b" title="Ajuda">?</button><small id="hd-info">sem artigos carregados</small></header>
 <nav id="tabs">
-  <button data-t="precos" class="on">💶 Preços</button>
-  <button data-t="inv">📦 Guias/Inventário</button>
-  <button data-t="fat">🧾 Faturas</button>
-  <button data-t="etq">🏷 Etiquetas</button>
-  <button data-t="art">⚙️ Artigos</button>
+  <button data-t="precos" class="on"><i>🏷️</i>Preços</button>
+  <button data-t="inv"><i>📦</i>Contagem</button>
+  <button data-t="fat"><i>🧾</i>Faturas</button>
+  <button data-t="etq"><i>🖨️</i>Etiquetas</button>
+  <button data-t="art"><i>⚙️</i>Mais</button>
 </nav>
-<div id="doc-bar" hidden style="background:#fff;padding:10px 12px;border-bottom:1px solid #ccd">
-  <label>Documento (guia ou inventário)</label>
-  <select id="dc-sel" style="margin:4px 0 8px"></select>
-  <div class="row">
-    <button class="sec" id="dc-new">➕ Novo</button>
-    <button class="sec" id="dc-ren">✏️ Nome</button>
-    <button class="red" id="dc-del">🗑 Apagar</button>
-  </div>
-</div>
+<div id="aviso"></div>
+<div class="modal" id="wz"><div class="box" id="wz-box"></div></div>
+<div class="modal" id="aj"><div class="box" id="aj-box"></div></div>
 
 <!-- ============ PREÇOS ============ -->
 <section id="precos" class="on">
@@ -107,15 +136,23 @@
 
 <!-- ============ INVENTÁRIO ============ -->
 <section id="inv">
-  <label>Armazém deste documento</label>
-  <select id="iv-arm"><option value="1">1 · Bom Dia Vales</option><option value="3">3 · Bom Dia Cais</option></select>
-  <div class="row">
-    <button class="pri" id="iv-cam" style="font-size:20px;padding:16px">📷 Ler código</button>
+  <div id="doc-bar">
+    <div id="dc-resumo"><div class="t"><span id="dc-tit">—</span><span class="muted" id="dc-sub"></span></div><button class="sec" id="dc-trocar">Trocar</button></div>
+    <div id="dc-mais" hidden style="margin-top:10px">
+      <label>Documento</label>
+      <select id="dc-sel" style="margin:4px 0 8px"></select>
+      <div class="row">
+        <button class="pri" id="dc-new">➕ Novo</button>
+        <button class="sec" id="dc-ren">✏️ Nome</button>
+        <button class="red" id="dc-del">🗑 Apagar</button>
+      </div>
+      <label style="display:block;margin-top:8px">Armazém deste documento</label>
+      <select id="iv-arm"><option value="1">1 · Bom Dia Vales</option><option value="3">3 · Bom Dia Cais</option></select>
+    </div>
   </div>
-  <input type="search" id="iv-in" placeholder="Nome, código de barras ou código artigo (Enter)" autocomplete="off" autocapitalize="off" style="margin-top:12px">
+  <button class="pri" id="iv-cam" style="width:100%;font-size:21px;padding:18px">📷 Ler código</button>
+  <input type="search" id="iv-in" placeholder="ou escreve nome / código (Enter)" autocomplete="off" autocapitalize="off" style="margin-top:12px">
   <div id="iv-res"></div>
-  <label class="chk"><input type="checkbox" id="iv-cont" checked> Abrir a câmara sozinha depois de guardar</label>
-  <label class="chk" style="flex-wrap:wrap">Avisar validade com menos de <input type="text" id="iv-dias" inputmode="numeric" value="30" style="width:64px;height:auto;margin:0 8px;padding:8px;font-size:16px;text-align:center"> dias</label>
 
   <div id="iv-panel" class="card" hidden>
     <div id="iv-desc" class="big"></div>
@@ -126,14 +163,14 @@
     <div id="iv-dep" class="muted" style="color:#1b6b2f;font-weight:bold" hidden></div>
     <div id="iv-cod" class="muted"></div>
     <div id="iv-gs" hidden></div>
-    <div id="iv-exist" class="warn" hidden></div>
+    <div id="iv-exist" class="est verde" hidden></div>
     <label class="chk"><input type="checkbox" id="iv-usar"> Usar o código lido em vez do convertido</label>
     <label>Quantidade</label>
     <input type="text" id="iv-qtd" inputmode="decimal" autocomplete="off" placeholder="0">
-    <div class="row">
+    <div class="row" id="iv-bts">
+      <button class="sec" id="iv-add" hidden>＋ Somar<small>junta à linha que já existe</small></button>
+      <button class="sec" id="iv-new" hidden>➕ Nova linha<small>fica separada no ficheiro</small></button>
       <button class="pri" id="iv-save">Guardar</button>
-      <button class="sec" id="iv-add" hidden>+ Somar à linha</button>
-      <button class="sec" id="iv-new" hidden>🆕 Nova linha</button>
       <button class="sec" id="iv-cancel">Cancelar</button>
     </div>
   </div>
@@ -146,8 +183,9 @@
   <input type="search" id="lt-f" placeholder="Filtrar leituras" autocomplete="off" hidden style="margin:0 0 6px">
   <div id="lt-list"></div>
   <button class="sec" id="lt-mais" hidden style="width:100%;margin-top:8px"></button>
-  <div class="card" style="margin-top:14px">
-    <label>Enviar o ficheiro .plt para (email)</label>
+  <div class="card" id="ex-card" style="margin-top:14px">
+    <div class="big" style="font-size:18px;margin-bottom:6px">✅ Terminar e enviar o ficheiro .plt</div>
+    <label>Enviar para (email)</label>
     <input type="text" id="ex-email" inputmode="email" placeholder="nome@exemplo.pt" autocomplete="email" autocapitalize="off">
     <button class="pri" id="ex-mail" style="width:100%">📧 Enviar por email</button>
     <div class="row" style="margin-top:8px">
@@ -155,7 +193,12 @@
       <button class="sec" id="ex-down">⬇️ Transferir</button>
     </div>
   </div>
+  <details class="card" style="margin-top:14px"><summary style="font-weight:bold">⚙️ Opções</summary>
+    <label class="chk"><input type="checkbox" id="iv-cont" checked> Abrir a câmara sozinha depois de guardar</label>
+    <label class="chk" style="flex-wrap:wrap">Avisar validade com menos de <input type="text" id="iv-dias" inputmode="numeric" value="30" style="width:64px;height:auto;margin:0 8px;padding:8px;font-size:16px;text-align:center"> dias</label>
+  </details>
   <button class="red" id="lt-clear" style="width:100%;margin-top:14px">Apagar todas as leituras</button>
+  <button class="fim-fixo" id="iv-fim">✅ Terminar e enviar</button>
 </section>
 
 <!-- ============ ARTIGOS ============ -->
@@ -190,7 +233,7 @@
       <button class="sec" id="cfg-save">Guardar</button>
     </details>
   </div>
-  <p style="text-align:center;margin-top:18px"><a href="pos.html" target="_blank" style="color:#0b3d91;font-weight:bold">🖥️ Abrir o POS de emergência (para computador)</a></p>
+  <p style="text-align:center;margin-top:18px"><a href="pos.html" target="_blank" style="color:#0b3d91;font-weight:bold">🛒 Abrir o POS de emergência (computador ou telemóvel)</a></p>
   <div class="muted" id="ver" style="margin:18px 0 8px;text-align:center"></div>
 </section>
 
@@ -262,7 +305,8 @@ async function kvAdd(k, v) {
 async function erroGravar(e) {
   console.error(e);
   if (e && (e.conflito || e.janela)) { janelaAviso(); return; }
-  toast('⚠ NÃO FOI GRAVADO: ' + (e && e.message ? e.message : e) + '. Fecha e volta a abrir a app.', 9000);
+  if (typeof aviso === 'function') aviso('NÃO FOI GRAVADO: ' + (e && e.message ? e.message : e), 'Fecha e volta a abrir a app.');
+  else toast('⚠ NÃO FOI GRAVADO: ' + (e && e.message ? e.message : e) + '. Fecha e volta a abrir a app.', 9000);
 }
 // só uma janela/separador de cada vez pode gravar (evita que duas janelas apaguem o trabalho uma da outra)
 function janelaAviso() {
@@ -492,9 +536,15 @@ function resolver(lido, usar, src) {
 }
 
 /* ---------- GS1-128: validade, lote e unidades da caixa ---------- */
-const VERSAO = 'v37', VERSAO_DATA = '09/12/2026 00:45';
+const VERSAO = 'v38', VERSAO_DATA = '09/12/2026 01:40';
 // Novidades de cada versão em relação à anterior (a mais recente primeiro). Acrescenta aqui a cada versão nova.
 const NOVIDADES = [
+  { v: 'v38', data: '09/12/2026 01:40', itens: [
+    'Novo visual: menu no fundo do ecrã (Preços, Contagem, Faturas, Etiquetas, Mais) e botão ? com ajuda em 3 passos em cada separador.',
+    'Contagem: cartão com o documento aberto e o armazém, «Ler código» logo a seguir, «✅ Terminar e enviar» sempre à vista e as opções arrumadas em «⚙️ Opções».',
+    'Novo documento por passos: guia ou inventário → número/nome → armazém.',
+    'Painel da quantidade: verde = novo, amarelo = já picado, e cada botão explica o que faz.',
+    'Avisos importantes (código fora da lista, erros de gravação) numa faixa vermelha que só fecha ao tocar.' ] },
   { v: 'v37', data: '09/12/2026 00:45', itens: [
     'POS de emergência adapta-se ao telemóvel: botão 📷 Ler código (com som), artigos em cartões, total e botão Pagar fixos no fundo, pagamento numa folha que sobe. No computador fica igual.' ] },
   { v: 'v36', data: '09/12/2026 00:15', itens: [
@@ -730,6 +780,7 @@ function irPara(t) {
   if (t === 'fat') ftAbrirSeparador();
   if (t === 'etq') etqAbrir();
   window.scrollTo(0, 0);
+  ajudaPrimeiraVez(t);
 }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) irPara(b.dataset.t); });
 
@@ -778,10 +829,78 @@ function novoDoc(nome, arm) {
 }
 const gravarDocs = () => kvGravarV('docs', docs).catch(erroGravar);
 function salvarLeit() { const d = docAtual(); if (d) d.leit = leit; try { renderDocs(); } catch (e) { } return gravarDocs(); }
+const tipoDoc = d => d.tipo || (/invent/i.test(d.nome) ? 'inv' : 'guia');
+const nomeArm = a => { const o = [...$('#iv-arm').options].find(x => x.value === String(a)); return o ? o.textContent.replace(/^\d+\s*·\s*/, '') : ''; };
 function renderDocs() {
-  $('#dc-sel').innerHTML = docs.map(d => '<option value="' + esc(d.id) + '">' + esc(d.nome) + ' · ' + d.leit.length + ' linhas' + (d.exp ? ' · ✔ exportado' : '') + '</option>').join('');
+  $('#dc-sel').innerHTML = docs.map(d => '<option value="' + esc(d.id) + '">' + (tipoDoc(d) === 'inv' ? '📋 ' : '📦 ') + esc(d.nome) + ' · ' + d.leit.length + ' linhas' + (d.exp ? ' · ✔ exportado' : '') + '</option>').join('');
   $('#dc-sel').value = docId;
+  const d = docAtual(); if (!d) return;
+  $('#dc-tit').textContent = (tipoDoc(d) === 'inv' ? '📋 ' : '📦 ') + d.nome;
+  $('#dc-sub').textContent = 'Armazém ' + (d.arm || '1') + ' · ' + nomeArm(d.arm || '1') + ' · ' + d.leit.length + (d.leit.length === 1 ? ' linha' : ' linhas') + (d.exp ? ' · ✔ enviado' : '');
 }
+$('#dc-trocar').addEventListener('click', () => { const m = $('#dc-mais'); m.hidden = !m.hidden; $('#dc-trocar').textContent = m.hidden ? 'Trocar' : 'Fechar'; });
+$('#iv-fim').addEventListener('click', () => { const c = $('#ex-card'); c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.remove('destaque'); void c.offsetWidth; c.classList.add('destaque'); });
+
+/* ---------- faixa de aviso importante (só fecha ao tocar) ---------- */
+function aviso(msg, sub) {
+  const a = $('#aviso'); if (!a) return toast(msg, 8000);
+  a.innerHTML = '⚠ ' + esc(msg) + '<small>' + esc(sub || '') + (sub ? ' · ' : '') + 'Toca para fechar</small>';
+  a.style.display = 'block'; if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
+}
+$('#aviso').addEventListener('click', () => { $('#aviso').style.display = 'none'; });
+
+/* ---------- novo documento por passos: tipo → nome → armazém ---------- */
+function assistenteDoc() {
+  return new Promise(res => {
+    const w = $('#wz'), box = $('#wz-box'), st = { passo: 1, tipo: 'guia', nome: '', arm: (docAtual() || {}).arm || '1' };
+    const arms = [...$('#iv-arm').options].filter(o => !/antigo/.test(o.textContent));
+    const fim = v => { w.classList.remove('on'); res(v); };
+    const desenhar = () => {
+      const p = '<div class="passos">' + [1, 2, 3].map(i => '<i' + (i <= st.passo ? ' class="on"' : '') + '></i>').join('') + '</div>';
+      let h = '<div class="big">Novo documento</div>' + p;
+      if (st.passo === 1) h += '<label>1. O que vais fazer?</label>' +
+        '<button class="escolha' + (st.tipo === 'guia' ? ' sel' : '') + '" data-tipo="guia"><span class="e">📦</span><span><b>Guia</b><small>mercadoria que entrou ou saiu</small></span></button>' +
+        '<button class="escolha' + (st.tipo === 'inv' ? ' sel' : '') + '" data-tipo="inv"><span class="e">📋</span><span><b>Inventário</b><small>contagem do stock</small></span></button>';
+      else if (st.passo === 2) h += '<label>2. ' + (st.tipo === 'inv' ? 'Nome do inventário (ex: Inventário Loja Dezembro)' : 'Número ou nome da guia (ex: 1234)') + '</label><input type="text" id="wz-nome" autocomplete="off" value="' + esc(st.nome) + '">';
+      else h += '<label>3. Armazém</label>' + arms.map(o => '<button class="escolha' + (st.arm === o.value ? ' sel' : '') + '" data-arm="' + esc(o.value) + '"><span class="e">🏬</span><span><b>' + esc(o.textContent) + '</b></span></button>').join('');
+      h += '<div class="row" style="margin-top:12px"><button class="sec" id="wz-v">' + (st.passo === 1 ? 'Cancelar' : '← Voltar') + '</button><button class="pri" id="wz-s">' + (st.passo === 3 ? '✔ Criar' : 'Seguinte →') + '</button></div>';
+      box.innerHTML = h;
+      const n = $('#wz-nome'); if (n) { n.focus(); n.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#wz-s').click(); } }; }
+    };
+    box.onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.tipo) { st.tipo = b.dataset.tipo; st.passo = 2; return desenhar(); }
+      if (b.dataset.arm) { st.arm = b.dataset.arm; return desenhar(); }
+      if (b.id === 'wz-v') { if (st.passo === 1) return fim(null); st.passo--; return desenhar(); }
+      if (b.id === 'wz-s') {
+        if (st.passo === 2) { st.nome = $('#wz-nome').value.trim(); if (!st.nome) { toast('Escreve o número ou o nome.'); return; } }
+        if (st.passo === 3) return fim(st);
+        st.passo++; desenhar();
+      }
+    };
+    w.onclick = e => { if (e.target === w) fim(null); };
+    desenhar(); w.classList.add('on');
+  });
+}
+
+/* ---------- ajuda de 3 passos (aparece na 1.ª vez de cada separador; botão ? para voltar a ver) ---------- */
+const AJUDA = {
+  precos: ['Preços', [['📷 Ler código', 'Aponta a câmara ao código de barras, ou escreve o nome ou o código.'], ['Vê o artigo', 'Aparece o preço, o stock e, nas caixas, o preço de cada unidade.'], ['Procurar por nome', 'Escolhe «Contém», «Começa por»… para encontrar mais depressa.']]],
+  inv: ['Contagem (guias e inventários)', [['Confirma o documento', 'O cartão de cima mostra a guia/inventário aberto e o armazém. «Trocar» para mudar ou criar um novo.'], ['Pica os artigos', '📷 Ler código, escreve a quantidade e Guardar. Se o artigo já foi picado escolhe Somar, Nova linha ou Alterar.'], ['Termina', 'No fim toca em ✅ Terminar e enviar: manda o ficheiro .plt por email ou partilha-o.']]],
+  fat: ['Faturas', [['Nova fatura', 'Dá um nome, escolhe o armazém e o ficheiro do fornecedor (Excel, PDF ou CSV).'], ['Pica o que chegou', '📷 Picar cada artigo e confirma a quantidade recebida.'], ['Termina', '✅ Terminar e ver relatório: vês as diferenças e geras o ficheiro .plt.']]],
+  etq: ['Etiquetas', [['Junta artigos', 'Lê os códigos, pesquisa por nome, ou junta todos os artigos de uma guia.'], ['Confirma cada etiqueta', 'Verifica a descrição, o preço e o conteúdo (litros/kg). Podes corrigir à mão.'], ['Imprime', 'Gera o PDF e imprime em A4 a 100% (tamanho real).']]],
+  art: ['Mais', [['Lista de artigos', 'Atualiza-se sozinha quando abres a app com internet.'], ['POS de emergência', 'Para vender quando o POS normal falha. Funciona sem internet.'], ['Versão', 'Em baixo vês a versão da app e as novidades.']]]
+};
+function mostrarAjuda(t) {
+  const a = AJUDA[t]; if (!a) return;
+  $('#aj-box').innerHTML = '<div class="big">❓ ' + esc(a[0]) + '</div>' + a[1].map((p, i) => '<div class="ajuda-p"><b class="n">' + (i + 1) + '</b><div><b>' + esc(p[0]) + '</b><br><span class="muted">' + esc(p[1]) + '</span></div></div>').join('') +
+    '<button class="pri" id="aj-ok" style="width:100%;margin-top:10px">Percebi</button>';
+  $('#aj').classList.add('on');
+  try { localStorage.setItem('ajuda_' + t, '1'); } catch (e) { }
+}
+$('#aj').addEventListener('click', e => { if (e.target.id === 'aj' || e.target.id === 'aj-ok') $('#aj').classList.remove('on'); });
+$('#ajuda-b').addEventListener('click', () => { const b = document.querySelector('#tabs button.on'); mostrarAjuda(b ? b.dataset.t : 'precos'); });
+function ajudaPrimeiraVez(t) { if (navigator.webdriver) return; let v = '1'; try { v = localStorage.getItem('ajuda_' + t); } catch (e) { } if (!v) setTimeout(() => mostrarAjuda(t), 400); }
 function abrirDoc(id) {
   const d = docs.find(x => x.id === id) || docs[0];
   docId = d.id; leit = d.leit;
@@ -793,12 +912,13 @@ function abrirDoc(id) {
 function marcarExportado() { const d = docAtual(); if (d) { d.exp = Date.now(); salvarLeit(); renderDocs(); } }
 $('#dc-sel').addEventListener('change', e => abrirDoc(e.target.value));
 $('#dc-new').addEventListener('click', async () => {
-  const nome = await dlg('Nome do novo documento (ex: Guia 1234 ou Inventário Loja):', '');
-  if (nome === null) return;
-  if (!nome.trim()) { toast('Escreve um nome para o documento.'); return; }
+  const w = await assistenteDoc();
+  if (!w) return;
   await salvarLeit();
-  const d = novoDoc(nome.trim(), (docAtual() || {}).arm || '');
+  const nome = w.tipo === 'guia' && /^\d/.test(w.nome) ? 'Guia ' + w.nome : w.nome;
+  const d = novoDoc(nome, w.arm); d.tipo = w.tipo;
   await gravarDocs(); abrirDoc(d.id);
+  $('#dc-mais').hidden = true; $('#dc-trocar').textContent = 'Trocar';
   toast('Documento "' + d.nome + '" criado.');
 });
 $('#dc-ren').addEventListener('click', async () => {
@@ -866,10 +986,13 @@ function atualizarPainel(manterQtd) {
   const ex = cur.entry || rel.slice().sort((x, y) => y.t - x.t)[0] || null;
   cur.ex = ex;
   const soma = rel.reduce((s, l) => s + l.qtd, 0);
-  $('#iv-exist').hidden = !ex;
-  if (ex) $('#iv-exist').textContent = 'Já picado: ' + rel.length + ' linha(s), total ' + fmtQ(soma) + ' · ' + (cur.entry ? 'a editar esta linha: ' : 'última linha: ') + fmtQ(ex.qtd);
-  $('#iv-save').textContent = ex ? (cur.entry ? '✏️ Alterar esta linha' : '✏️ Alterar a última linha') : 'Guardar';
+  $('#iv-exist').hidden = false;
+  $('#iv-exist').className = 'est ' + (ex || !a ? 'amar' : 'verde');
+  $('#iv-exist').textContent = ex ? '⚠ Já picado: ' + rel.length + ' linha(s), total ' + fmtQ(soma) + ' · ' + (cur.entry ? 'a editar esta linha: ' : 'última linha: ') + fmtQ(ex.qtd) : (a ? '🆕 Novo neste documento' : '⚠ Este código não está na lista de artigos');
+  $('#iv-save').innerHTML = ex ? (cur.entry ? '✏️ Alterar esta linha' : '✏️ Alterar') + '<small>troca a quantidade da linha</small>' : '✔ Guardar';
   $('#iv-add').hidden = !ex; $('#iv-new').hidden = !ex;
+  $('#iv-bts').classList.toggle('tri', !!ex);
+  $('#iv-add').className = ex ? 'pri' : 'sec'; $('#iv-save').className = ex ? 'sec' : 'pri';
   $('#iv-usar').checked = cur.usar;
   // quantidade que vem da própria etiqueta (peso da balança ou unidades da caixa GS1)
   const qEtq = cur.balq ? (cur.balq.kg != null ? cur.balq.kg : null) : (cur.gs && cur.gs.unid != null ? cur.gs.unid : null);
@@ -880,7 +1003,7 @@ function atualizarPainel(manterQtd) {
 }
 function ivAbrir(raw, entry) {
   try { ivAbrirX(raw, entry); }
-  catch (e) { toast('Não consegui abrir este código (' + String(raw).slice(0, 40) + '): ' + e.message, 7000); console.error(e); }
+  catch (e) { aviso('Não consegui abrir este código: ' + String(raw).slice(0, 40), e.message); console.error(e); }
 }
 function ivAbrirX(raw, entry) {
   const lido = limpar(raw); if (!lido) return;
@@ -891,6 +1014,7 @@ function ivAbrirX(raw, entry) {
   $('#iv-panel').hidden = false;
   mostrarGS1(gs);
   atualizarPainel(false);
+  if (!entry && !cur.art) aviso('Código fora da lista: ' + (cur.final || lido).slice(0, 40), 'Confirma se leste bem. Se guardares, entra no ficheiro tal como está.');
   const q = $('#iv-qtd'); q.focus(); q.select();
 }
 function ivFechar() { $('#iv-panel').hidden = true; cur = null; $('#iv-in').value = ''; ivSugestoes(''); }
@@ -1002,7 +1126,7 @@ function renderLeituras() {
           : '<div class="mv"><button class="sec" data-up="' + esc(l.id) + '">▲</button><button class="sec" data-dn="' + esc(l.id) + '">▼</button></div><button class="sec" data-mv="' + esc(l.id) + '">⇄</button><button class="red" data-del="' + esc(l.id) + '">✕</button>') + '</div>';
     }
     return '<div class="item click' + (l.id === ltUltimo ? ' novo' : '') + '" data-l="' + esc(l.id) + '">' + base + '<button class="red" data-del="' + esc(l.id) + '">✕</button></div>';
-  }).join('') : '<div class="muted" style="padding:12px">Sem leituras.</div>') +
+  }).join('') : '<div class="vazio"><div class="e">📦</div><b>Ainda não picaste nada neste documento.</b><br>Toca em <b>📷 Ler código</b> para começar.</div>') +
     (!ltOrdem && ltTodas && todas.length > 500 && !f ? '<div class="muted" style="padding:8px">A mostrar 500 de ' + todas.length + '. Usa o filtro.</div>' : '');
 }
 $('#lt-ord').addEventListener('click', () => { ltOrdem = !ltOrdem; ltMover = null; if (!ltOrdem) { ltTodas = false; $('#lt-f').value = ''; } renderLeituras(); });
@@ -1219,7 +1343,7 @@ $('#ar-upd').addEventListener('click', async () => {
     if (docs.some(d => d.leit && d.leit.length)) kvSet('docs_bak', docs).catch(() => { });   // cópia de segurança a cada arranque
   } catch (e) {
     docs = []; delete kvRev.docs;
-    setTimeout(() => toast('⚠ Não consegui ler as guias/inventários guardados (' + e.message + '). Não piques nada: fecha e volta a abrir a app.', 15000), 300);
+    setTimeout(() => aviso('Não consegui ler as guias/inventários guardados', e.message + ' · Não piques nada: fecha e volta a abrir a app.'), 300);
   }
   try {
     artigos = (await kvGet('artigos')) || []; indexar(); infoArtigos(await kvGet('artigosData'));

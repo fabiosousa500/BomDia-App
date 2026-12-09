@@ -261,7 +261,8 @@ async function kvAdd(k, v) {
 async function erroGravar(e) {
   console.error(e);
   if (e && (e.conflito || e.janela)) { janelaAviso(); return; }
-  toast('⚠ NÃO FOI GRAVADO: ' + (e && e.message ? e.message : e) + '. Fecha e volta a abrir a app.', 9000);
+  if (typeof aviso === 'function') aviso('NÃO FOI GRAVADO: ' + (e && e.message ? e.message : e), 'Fecha e volta a abrir a app.');
+  else toast('⚠ NÃO FOI GRAVADO: ' + (e && e.message ? e.message : e) + '. Fecha e volta a abrir a app.', 9000);
 }
 // só uma janela/separador de cada vez pode gravar (evita que duas janelas apaguem o trabalho uma da outra)
 function janelaAviso() {
