@@ -242,6 +242,7 @@ function etqRender() {
       (!e.bar && !e.bal ? '<div class="muted">Sem código de barras EAN válido no ficheiro: a etiqueta sai sem ele.</div>' : '') +
       '<div class="row" style="margin-top:6px"><button class="sec" data-a="ok">✔ Conteúdo certo</button><button class="red" data-a="del">✕ Tirar</button></div></div>';
   }).join('');
+  if (!etqs.length) $('#etq-lista').innerHTML = '<div class="vazio"><div class="e">🖨️</div><b>Ainda não há etiquetas.</b><br>Lê os códigos com a câmara, pesquisa por nome, ou junta os artigos de uma guia.</div>';
   document.querySelectorAll('#etq-lista .card').forEach(c => etqDesenharCard(c));
   $('#etq-fim').hidden = !etqs.length;
   const cop = etqs.reduce((s, e) => s + Math.max(1, e.copias | 0), 0), pend = etqs.filter(e => !e.bal && (!(e.cv > 0) || !e.conf)).length;
