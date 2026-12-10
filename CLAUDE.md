@@ -42,12 +42,12 @@ App web (PWA) da loja **Bom Dia São Jorge** (Calheta, São Jorge, Açores), pub
 ## Compras automáticas
 **Fase 1 feita (v42):** separador Compras para os semanais, por loja (`compras.js`). Por fazer: promoções detetadas nas faturas, mensais/bimestrais com encomenda conjunta e sugestão de transferência para o Cais, artigos parados, enviar encomendas.
 - Preço habitual = último custo; se o último for uma descida > 5 % face ao anterior, é promoção e o habitual fica o anterior (subidas contam logo).
-- Fornecedor semanal = ≥ 20 entregas no ano numa secção, intervalo mediano ≤ 8 dias e ≥ 30 artigos.
+- Fornecedor semanal = ≥ 20 entregas nos últimos 12 meses numa secção, intervalo mediano ≤ 8 dias e ≥ 30 artigos no último ano (as compras vêm de 2 anos, mas a frequência conta só 12 meses).
 Decidido com o Fábio (dezembro 2026). Ecrã novo «Compras» na app.
 
 **Dados** (3 consultas SQL ao Eticadata, só leitura; ficheiros separados do `artigos.csv`, carregados na app e guardados só no telemóvel — **nunca no GitHub**, têm custos e vendas):
-1. Faturas de fornecedor do último ano (data, nº, fornecedor, total) → lista de fornecedores e frequência/dia de cada um (descoberta automática; o utilizador confirma).
-2. Compras por artigo e fornecedor (último ano): último preço e **custo com encargos** (o transporte é pago à parte e o ERP gera um encargo sobre o artigo — comparar fornecedores por este custo).
+1. Documentos de fornecedor dos **últimos 2 anos** (data, nº, fornecedor, total) → lista de fornecedores e frequência/dia de cada um (descoberta automática; o utilizador confirma).
+2. Linhas de compra dos **últimos 2 anos** (desde a v43): último preço e **custo com encargos** (o transporte é pago à parte e o ERP gera um encargo sobre o artigo — comparar fornecedores por este custo).
 3. Vendas por **semana**, por artigo e armazém, **últimos 3 anos** (há 15 anos no ERP, mas não usar tudo). Consulta grande corre uma vez, fora de horas; depois só o último mês (a app junta ao histórico). Testar primeiro com 1 mês e contar linhas antes.
 - **Tabelas do ERP** (SQL Server): `Mov_Compra_Cab`/`Mov_Compra_Lin`, `Mov_Venda_Cab`/`Mov_Venda_Lin` (ligar por `strCodSeccao`, `strAbrevTpDoc`, `strCodExercicio`, `intNumero`), `Tbl_Fornecedores` (`intCodigo`, `strNome`). Datas `dtmData`; anulados `bitAnulado = 1`; `bitNaoMovStk = 1` = linha que não mexe no stock (ex.: fatura convertida de guia) — contar quantidades só com `bitNaoMovStk = 0`.
 - **Secções**: 1 = Vales, 2 = Cais, 6 = fornecedores do exterior (entram no armazém 1).
