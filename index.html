@@ -559,9 +559,11 @@ function resolver(lido, usar, src) {
 }
 
 /* ---------- GS1-128: validade, lote e unidades da caixa ---------- */
-const VERSAO = 'v42', VERSAO_DATA = '10/12/2026 00:19';
+const VERSAO = 'v43', VERSAO_DATA = '10/12/2026 00:22';
 // Novidades de cada versão em relação à anterior (a mais recente primeiro). Acrescenta aqui a cada versão nova.
 const NOVIDADES = [
+  { v: 'v43', data: '10/12/2026 00:22', itens: [
+    'Compras: as consultas 1 e 2 (documentos e linhas de compra) passam a tirar os últimos 2 anos. Entram também os artigos que não compraste este ano; esses mostram a data da última compra. A frequência de cada fornecedor continua a contar só os últimos 12 meses.' ] },
   { v: 'v42', data: '10/12/2026 00:19', itens: [
     'Novo separador 🛒 Compras: sugestão de encomenda aos fornecedores semanais, por loja. Carregas 3 ficheiros tirados do ERP (as consultas estão no próprio ecrã) e a app calcula o que comprar até à entrega seguinte, com as épocas do ano (Natal, Páscoa, verão), o stock e a caixa.',
     'Cada artigo vai para o fornecedor mais barato (custo com encargos). Preços com mais de 60 dias contam como antigos; uma descida isolada é tratada como promoção.',
