@@ -7,6 +7,7 @@ App web (PWA) da loja **Bom Dia São Jorge** (Calheta, São Jorge, Açores), pub
 - `index.html` — app principal (tudo num ficheiro): Preços, Contagem (guias/inventários), Mais. Constantes `VERSAO`, `VERSAO_DATA` e lista `NOVIDADES` no código.
 - `faturas.js` — confirmação de faturas de fornecedores (xls/xlsx/csv/PDF com texto/texto colado).
 - `etiquetas.js` — etiquetas de prateleira em PDF A4.
+- `compras.js` — separador Compras (sugestão de encomenda aos fornecedores semanais). Dados do ERP carregados no aparelho (`cmp_dados`, `cmp_fixo`, `cmp_enc` no IndexedDB), nunca no repositório. Testes só com dados inventados (`testes/compras.js`).
 - `pos.html` — POS de emergência (offline). **Não editar à mão**: editar `build/pos_main.js` e `build/pos_template.html` e correr `python3 build/assemble.py` (copia partes partilhadas do `index.html`).
 - `sw.js` — service worker (rede primeiro, cache para offline). **Mudar o nome da cache (`precos-inv-vNN`) em cada versão.** Confirmar sempre que não fica vazio.
 - `artigos.csv` — exportação diária do ERP Eticadata (UTF-8/UTF-16, `;`). Colunas: Código de barras; Código artigo; Descrição; Preço 1; Balança; Taxas; Stock Arm 1; Stock Arm 3; Qtd embalagem; Preço linha. É **público** (tem preços e stock).
@@ -38,7 +39,10 @@ App web (PWA) da loja **Bom Dia São Jorge** (Calheta, São Jorge, Açores), pub
 3. Se mexeste no POS ou nas partes partilhadas do `index.html`, correr `python3 build/assemble.py`.
 4. Correr `testes/correr.sh`.
 
-## Compras automáticas (em desenho — ainda não feito)
+## Compras automáticas
+**Fase 1 feita (v42):** separador Compras para os semanais, por loja (`compras.js`). Por fazer: promoções detetadas nas faturas, mensais/bimestrais com encomenda conjunta e sugestão de transferência para o Cais, artigos parados, enviar encomendas.
+- Preço habitual = último custo; se o último for uma descida > 5 % face ao anterior, é promoção e o habitual fica o anterior (subidas contam logo).
+- Fornecedor semanal = ≥ 20 entregas no ano numa secção, intervalo mediano ≤ 8 dias e ≥ 30 artigos.
 Decidido com o Fábio (dezembro 2026). Ecrã novo «Compras» na app.
 
 **Dados** (3 consultas SQL ao Eticadata, só leitura; ficheiros separados do `artigos.csv`, carregados na app e guardados só no telemóvel — **nunca no GitHub**, têm custos e vendas):
