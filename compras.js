@@ -3,8 +3,8 @@
    Compras (fase 1): sugestão de encomenda aos fornecedores semanais, por loja.
    Dados: 3 ficheiros CSV tirados do ERP com consultas (só leitura), guardados SÓ neste
    aparelho (têm custos e vendas: nunca vão para o GitHub).
-     1) documentos de fornecedor  -> fornecedores, frequência e dias de entrega
-     2) linhas de compra          -> custo com encargos, preço habitual, caixa
+     1) documentos de fornecedor (2 anos) -> fornecedores, frequência e dias de entrega (últimos 12 meses)
+     2) linhas de compra (2 anos)         -> artigos de cada fornecedor, custo com encargos, preço habitual, caixa
      3) vendas por semana         -> previsão com épocas (mesmas semanas dos anos anteriores)
    ==================================================================== */
 const CMP_ARMS = [['1', 'Vales'], ['3', 'Cais']];
@@ -33,11 +33,11 @@ const cmpMediana = a => { if (!a.length) return 0; const s = a.slice().sort((x, 
 /* ---------- as consultas (para copiar para o Editor de Consultas do ERP) ---------- */
 const CMP_JOIN = (t) => 'JOIN Mov_' + t + '_Lin l ON l.strCodSeccao = c.strCodSeccao AND l.strAbrevTpDoc = c.strAbrevTpDoc\n     AND l.strCodExercicio = c.strCodExercicio AND l.intNumero = c.intNumero\n';
 const CMP_SQL = [
-  ['1. Documentos de fornecedor (1 ano)',
-    "SELECT c.dtmData AS Data, c.strAbrevTpDoc AS TipoDoc, c.strCodSeccao AS Seccao, c.intNumero AS Numero,\n  c.strNumExterno AS NumFornecedor, c.intCodEntidade AS CodFornecedor, f.strNome AS Fornecedor, c.fltTotal AS Total\nFROM Mov_Compra_Cab c\nLEFT JOIN Tbl_Fornecedores f ON f.intCodigo = c.intCodEntidade\nWHERE c.dtmData >= DATEADD(year, -1, GETDATE()) AND c.bitAnulado = 0\n  AND c.strAbrevTpDoc IN ('V/FAC', 'V/FAI', 'V/GR', 'VCRE', 'DEVF')\nORDER BY c.dtmData"],
-  ['2. Linhas de compra (1 ano)',
+  ['1. Documentos de fornecedor (2 anos)',
+    "SELECT c.dtmData AS Data, c.strAbrevTpDoc AS TipoDoc, c.strCodSeccao AS Seccao, c.intNumero AS Numero,\n  c.strNumExterno AS NumFornecedor, c.intCodEntidade AS CodFornecedor, f.strNome AS Fornecedor, c.fltTotal AS Total\nFROM Mov_Compra_Cab c\nLEFT JOIN Tbl_Fornecedores f ON f.intCodigo = c.intCodEntidade\nWHERE c.dtmData >= DATEADD(year, -2, GETDATE()) AND c.bitAnulado = 0\n  AND c.strAbrevTpDoc IN ('V/FAC', 'V/FAI', 'V/GR', 'VCRE', 'DEVF')\nORDER BY c.dtmData"],
+  ['2. Linhas de compra (2 anos)',
     "SELECT c.dtmData AS Data, c.strAbrevTpDoc AS TipoDoc, c.strCodSeccao AS Seccao, c.intNumero AS Numero,\n  c.intCodEntidade AS CodFornecedor, l.strCodArmazem AS Armazem, l.strCodArtigo AS Artigo,\n  l.fltQuantidade AS Qtd, l.fltPrecoUnitario AS PrecoUnit, l.fltDesconto1 AS Desc1, l.fltDesconto2 AS Desc2,\n  l.fltDesconto3 AS Desc3, l.fltValorLiquido AS ValorLiquido, l.fltValorEncargosInt AS EncargosInt,\n  l.fltValorEncargosExt AS EncargosExt, l.fltCustoUnitario AS CustoUnit,\n  l.bitNaoMovStk AS NaoMovStk, l.bitConversao AS Conversao\nFROM Mov_Compra_Cab c\n" + CMP_JOIN('Compra') +
-    "WHERE c.dtmData >= DATEADD(year, -1, GETDATE()) AND c.bitAnulado = 0\n  AND c.strAbrevTpDoc IN ('V/FAC', 'V/FAI', 'V/GR', 'VCRE', 'DEVF')\n  AND l.strCodArtigo <> ''\nORDER BY c.dtmData, c.intNumero, l.intNumLinha"],
+    "WHERE c.dtmData >= DATEADD(year, -2, GETDATE()) AND c.bitAnulado = 0\n  AND c.strAbrevTpDoc IN ('V/FAC', 'V/FAI', 'V/GR', 'VCRE', 'DEVF')\n  AND l.strCodArtigo <> ''\nORDER BY c.dtmData, c.intNumero, l.intNumLinha"],
   ['3. Vendas por semana (3 anos; depois basta o último mês: troca year, -3 por month, -1)',
     "SELECT DATEADD(day, -((DATEPART(weekday, c.dtmData) + @@DATEFIRST - 2) % 7), CAST(c.dtmData AS date)) AS Semana,\n  l.strCodArmazem AS Armazem, l.strCodArtigo AS Artigo,\n  SUM(CASE WHEN c.strAbrevTpDoc IN ('FS1','FS2','FAC','FACHT','GENT') THEN l.fltQuantidade\n           WHEN c.strAbrevTpDoc = 'DEV' THEN -l.fltQuantidade ELSE 0 END) AS Vendas,\n  SUM(CASE WHEN c.strAbrevTpDoc IN ('PRD','C/INT') THEN l.fltQuantidade ELSE 0 END) AS Perdas\nFROM Mov_Venda_Cab c\n" + CMP_JOIN('Venda') +
     "WHERE c.dtmData >= DATEADD(year, -3, GETDATE()) AND c.bitAnulado = 0\n  AND c.strAbrevTpDoc IN ('FS1','FS2','FAC','FACHT','GENT','DEV','PRD','C/INT')\n  AND l.bitNaoMovStk = 0 AND l.strCodArmazem <> '' AND l.strCodArtigo <> ''\nGROUP BY DATEADD(day, -((DATEPART(weekday, c.dtmData) + @@DATEFIRST - 2) % 7), CAST(c.dtmData AS date)),\n  l.strCodArmazem, l.strCodArtigo\nORDER BY Semana, Armazem, Artigo"],
@@ -119,13 +119,14 @@ function cmpIndexar() {
     if (tipo === 'V/FAC' || tipo === 'V/FAI' || tipo === 'V/GR') { const k = f + '|' + sec; (entregas[k] = entregas[k] || new Set()).add(t); }
     if (tipo === 'V/FAC' || tipo === 'V/FAI') valor[f] = (valor[f] || 0) + (tot || 0);
   }
-  const artsF = {};
+  const artsF = {}, artsF1 = {};   // artigos de cada fornecedor (2 anos / último ano)
   for (const [t, tipo, sec, f, arm, art, q, custo, nm] of cmpD.lin) {
     if ((tipo !== 'V/FAC' && tipo !== 'V/FAI') || q <= 0 || custo <= 0) continue;
     let a = porArt.get(art); if (!a) porArt.set(art, a = {});
     const x = a[f] || (a[f] = { c: [], q: [] });
     x.c.push([t, custo]); x.q.push(q);
     (artsF[f] = artsF[f] || new Set()).add(art);
+    if (t >= hoje - 365 * CMP_DIA) (artsF1[f] = artsF1[f] || new Set()).add(art);
   }
   for (const a of porArt.values()) for (const f in a) {
     const x = a[f]; x.c.sort((p, q) => p[0] - q[0]);
@@ -148,14 +149,16 @@ function cmpIndexar() {
   // fornecedores semanais: entregas de 8 em 8 dias ou menos, pelo menos 20 entregas no ano e 30 artigos
   const forn = {};
   for (const k in entregas) {
-    const [f, sec] = k.split('|'), ts = [...entregas[k]].sort((a, b) => a - b);
+    const [f, sec] = k.split('|'), todas = [...entregas[k]].sort((a, b) => a - b);
+    const ts = todas.filter(t => t >= hoje - 365 * CMP_DIA);   // frequência e nº de entregas: só os últimos 12 meses
+    if (!ts.length) continue;
     const iv = ts.slice(1).map((t, i) => (t - ts[i]) / CMP_DIA);
     const x = forn[f] || (forn[f] = { f, nome: nomes[f] || ('Fornecedor ' + f), secs: {}, n: 0, valor: valor[f] || 0 });
     const dias = [0, 0, 0, 0, 0, 0, 0]; ts.filter(t => t >= hoje - 120 * CMP_DIA).forEach(t => dias[new Date(t).getUTCDay()]++);
     x.secs[sec] = { n: ts.length, med: cmpMediana(iv), dias, ult: ts[ts.length - 1] };
     x.n += ts.length;
   }
-  const semanais = Object.values(forn).filter(x => (artsF[x.f] || new Set()).size >= 30 && Object.values(x.secs).some(s => s.n >= 20 && s.med <= 8)).map(x => x.f);
+  const semanais = Object.values(forn).filter(x => (artsF1[x.f] || new Set()).size >= 30 && Object.values(x.secs).some(s => s.n >= 20 && s.med <= 8)).map(x => x.f);
   return cmpIdx = { porArt, forn, semanais, artsF };
 }
 
@@ -228,6 +231,7 @@ function cmpCalcular(forn, arm, e1, e2) {
       if (o.hab < meu.hab && o.antigo && cat !== 'outro') notas.push(o.nome + ': ' + cmpEur(o.hab) + ' mas a última compra foi a ' + cmpFmt(o.ult) + ' (pode ter deixado de vender ou mudado o preço)');
       if (cat === 'outro' && esc1.f === o.f) notas.push((esc1.fixo ? '📌 Fixado em ' : 'Mais barato em ') + o.nome + ': ' + cmpEur(o.hab) + (o.antigo ? ' (preço antigo)' : ''));
     }
+    if (meu.ult < hoje - 365 * CMP_DIA) notas.push('Última compra a este fornecedor: ' + cmpFmt(meu.ult) + ' (há mais de um ano)');
     if (cmpFixo[art] === forn) notas.push('📌 Fixado neste fornecedor');
     if (perdas > 0) notas.push('Perdas no último ano: ' + cmpQ(perdas));
     if (sug > 0 && meu.cx > 1 && sug >= 2 * (prev + 0.01) && sug > stk + prev * 2) notas.push('Caixa de ' + meu.cx + ' para ~' + cmpQ(prev) + ' previstos');
