@@ -45,7 +45,20 @@ Decidido com o Fábio (dezembro 2026). Ecrã novo «Compras» na app.
 1. Faturas de fornecedor do último ano (data, nº, fornecedor, total) → lista de fornecedores e frequência/dia de cada um (descoberta automática; o utilizador confirma).
 2. Compras por artigo e fornecedor (último ano): último preço e **custo com encargos** (o transporte é pago à parte e o ERP gera um encargo sobre o artigo — comparar fornecedores por este custo).
 3. Vendas por **semana**, por artigo e armazém, **últimos 3 anos** (há 15 anos no ERP, mas não usar tudo). Consulta grande corre uma vez, fora de horas; depois só o último mês (a app junta ao histórico). Testar primeiro com 1 mês e contar linhas antes.
-- Estado: à espera do resultado da consulta `INFORMATION_SCHEMA.COLUMNS` (tabelas `%Compra%`, `%Venda%`, `%Fornec%`, `%Encarg%`) ou do SQL do `artigos.csv` para escrever as consultas finais. Não inventar nomes de tabelas.
+- **Tabelas do ERP** (SQL Server): `Mov_Compra_Cab`/`Mov_Compra_Lin`, `Mov_Venda_Cab`/`Mov_Venda_Lin` (ligar por `strCodSeccao`, `strAbrevTpDoc`, `strCodExercicio`, `intNumero`), `Tbl_Fornecedores` (`intCodigo`, `strNome`). Datas `dtmData`; anulados `bitAnulado = 1`; `bitNaoMovStk = 1` = linha que não mexe no stock (ex.: fatura convertida de guia) — contar quantidades só com `bitNaoMovStk = 0`.
+- **Secções**: 1 = Vales, 2 = Cais, 6 = fornecedores do exterior (entram no armazém 1).
+- **Tipos de compra**: V/FAC fatura, V/FAI fatura exterior, V/GR guia do fornecedor (datas de entrega), VCRE nota de crédito, DEVF devolução a fornecedor; V/DIN e PAG não têm artigos.
+- **Tipos de venda**: vendas = FS1 (Cais), FS2 (Vales), FAC, FACHT (fatura-recibo), GENT (guia de entrega; só conta a linha que mexe no stock); DEV desconta; PRD (perdas) e C/INT em coluna à parte; fora: SVD (venda suspensa), GTA/GTRAN (transferências), FPRO, ORC, REC.
+- **Custos**: `fltCustoUnitario` = preço líquido de descontos, sem IVA, **sem** encargos; `fltValorEncargosInt` + `fltValorEncargosExt` são **por unidade** (somar ao custo). Exterior pesa ~+9 % a +13 %.
+- Consultas rápidas (menos de 1 s); vendas por semana em 3 anos ≈ 340 mil linhas / 18 MB.
+
+**Aprendido na 1.ª análise (dez 2026)**
+- Preço de um fornecedor com mais de **60 dias** conta como antigo: se o outro tem preço recente, ganha o recente (e mostrar nota com o preço antigo). Ideal no futuro: tabelas de preços dos fornecedores.
+- Previsão nunca abaixo de **60 % da média das últimas 8 semanas** (artigos que antes não se vendiam nesta altura).
+- Stock negativo no ERP conta como 0 e leva nota; artigo sem vendas há 8 semanas → sugestão 0 com nota («rutura?» se vendia no ano passado).
+- Caixa de compra deduzida das quantidades habituais compradas a esse fornecedor.
+- Tirar das compras o artigo «VALOR DE DEPOSITO» (taxa Volta).
+- Mostrar sempre, em abas, os artigos que ficam de fora (mais baratos no outro fornecedor, sem vendas na loja).
 
 **Fornecedores**
 - Analisar só artigos comprados no último ano. Vários fornecedores vendem o mesmo artigo: escolher o mais barato (com encargos), com troca manual.
