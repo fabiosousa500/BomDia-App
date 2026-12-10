@@ -59,6 +59,7 @@
   .ajuda-p{display:flex;gap:12px;margin:10px 0}.ajuda-p b.n{flex:0 0 30px;height:30px;border-radius:50%;background:var(--ye);text-align:center;line-height:30px}
   section{display:none;padding:12px}
   section.on{display:block}
+  input.cmp-dt{width:100%;font-size:17px;padding:10px;border:1px solid #bbb;border-radius:8px;background:#fff;margin:4px 0 8px;box-sizing:border-box}
   input[type=text],input[type=search],select{width:100%;font-size:18px;padding:12px;border:1px solid #bbb;border-radius:8px;background:#fff;margin:4px 0 8px}
   label{font-size:13px;color:var(--cz)}
   button{font-size:16px;border:0;border-radius:8px;padding:12px 14px;cursor:pointer}
@@ -126,6 +127,7 @@
   <button data-t="inv"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></i>Contagem</button>
   <button data-t="fat"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-2.3-1.5L14.3 21 12 19.5 9.7 21 7.3 19.5 5 21z"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg></i>Faturas</button>
   <button data-t="etq"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg></i>Etiquetas</button>
+  <button data-t="cmp"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.7 12.4a1.5 1.5 0 0 0 1.5 1.1h8.6a1.5 1.5 0 0 0 1.5-1.1L21 7H6.2"/></svg></i>Compras</button>
   <button data-t="art"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></i>Mais</button>
 </nav>
 <div id="aviso"></div>
@@ -218,6 +220,8 @@
 <section id="fat"></section>
 
 <section id="etq"></section>
+
+<section id="cmp"></section>
 
 <section id="art">
   <div class="card">
@@ -555,9 +559,13 @@ function resolver(lido, usar, src) {
 }
 
 /* ---------- GS1-128: validade, lote e unidades da caixa ---------- */
-const VERSAO = 'v41', VERSAO_DATA = '09/12/2026 02:19';
+const VERSAO = 'v42', VERSAO_DATA = '10/12/2026 00:19';
 // Novidades de cada versão em relação à anterior (a mais recente primeiro). Acrescenta aqui a cada versão nova.
 const NOVIDADES = [
+  { v: 'v42', data: '10/12/2026 00:19', itens: [
+    'Novo separador 🛒 Compras: sugestão de encomenda aos fornecedores semanais, por loja. Carregas 3 ficheiros tirados do ERP (as consultas estão no próprio ecrã) e a app calcula o que comprar até à entrega seguinte, com as épocas do ano (Natal, Páscoa, verão), o stock e a caixa.',
+    'Cada artigo vai para o fornecedor mais barato (custo com encargos). Preços com mais de 60 dias contam como antigos; uma descida isolada é tratada como promoção.',
+    'Podes mudar as quantidades, 📌 fixar o fornecedor de um artigo e transferir a encomenda em CSV. Os dados das compras ficam só neste aparelho.' ] },
   { v: 'v41', data: '09/12/2026 02:19', itens: [
     'Corrigido: uma guia ou inventário apagado já não volta a aparecer ao reabrir a app (vinha da cópia de segurança).',
     'Ao apagar uma guia que ainda não foi transferida nem enviada (.plt), aparece um aviso «ATENÇÃO» antes de apagar. Também avisa se a guia foi alterada depois de exportar.',
@@ -812,6 +820,7 @@ function irPara(t) {
   if (t === 'inv') renderLeituras();
   if (t === 'fat') ftAbrirSeparador();
   if (t === 'etq') etqAbrir();
+  if (t === 'cmp') cmpAbrir();
   window.scrollTo(0, 0);
   ajudaPrimeiraVez(t);
 }
@@ -922,6 +931,7 @@ const AJUDA = {
   inv: ['Contagem (guias e inventários)', [['Confirma o documento', 'O cartão de cima mostra a guia/inventário aberto e o armazém. «Trocar» para mudar ou criar um novo.'], ['Pica os artigos', '📷 Ler código, escreve a quantidade e Guardar. Se o artigo já foi picado escolhe Somar, Nova linha ou Alterar.'], ['Termina', 'No fim toca em ✅ Terminar e enviar: manda o ficheiro .plt por email ou partilha-o.']]],
   fat: ['Faturas', [['Nova fatura', 'Dá um nome, escolhe o armazém e o ficheiro do fornecedor (Excel, PDF ou CSV).'], ['Pica o que chegou', '📷 Picar cada artigo e confirma a quantidade recebida.'], ['Termina', '✅ Terminar e ver relatório: vês as diferenças e geras o ficheiro .plt.']]],
   etq: ['Etiquetas', [['Junta artigos', 'Lê os códigos, pesquisa por nome, ou junta todos os artigos de uma guia.'], ['Confirma cada etiqueta', 'Verifica a descrição, o preço e o conteúdo (litros/kg). Podes corrigir à mão.'], ['Imprime', 'Gera o PDF e imprime em A4 a 100% (tamanho real).']]],
+  cmp: ['Compras', [['Carrega os dados', 'Tira as 3 consultas no ERP (estão aqui, em «Como tirar os ficheiros») e carrega os ficheiros CSV. Ficam só neste aparelho.'], ['Escolhe fornecedor e loja', 'Confirma as datas de entrega e toca em «Calcular sugestão».'], ['Revê a lista', 'Muda as quantidades que quiseres. 📌 Fixa o fornecedor de um artigo se souberes melhor do que a app.']]],
   art: ['Mais', [['Lista de artigos', 'Atualiza-se sozinha quando abres a app com internet.'], ['POS de emergência', 'Para vender quando o POS normal falha. Funciona sem internet.'], ['Versão', 'Em baixo vês a versão da app e as novidades.']]]
 };
 function mostrarAjuda(t) {
@@ -1414,6 +1424,7 @@ $('#ar-upd').addEventListener('click', async () => {
 </script>
 <script src="faturas.js"></script>
 <script src="etiquetas.js"></script>
+<script src="compras.js"></script>
 <div id="dlg"><div class="box"><h3>Bom Dia São Jorge</h3><p id="dlg-m"></p><input type="text" id="dlg-i" autocomplete="off"><div class="row"><button class="sec" id="dlg-c">Cancelar</button><button class="pri" id="dlg-ok">OK</button></div></div></div>
 </body>
 </html>
