@@ -16,7 +16,7 @@ ok(/Ainda não há folhas/.test(await p.textContent('#fol')),'sem folhas: mensag
 await p.click('#fol [data-a=nova]');await p.waitForSelector('#dlg.on');await p.fill('#dlg-i','Arca 1 · Teste');await p.click('#dlg-ok');await p.waitForTimeout(200);
 for(const c of cods.slice(0,16)){await p.fill('#fol-in',c);await p.press('#fol-in','Enter');await p.waitForTimeout(60);}
 ok(await p.evaluate(()=>fols[0].itens.length)===16,'16 artigos na folha');
-ok(/Mica 2/.test(await p.textContent('#fol-itens')),'parte em micas de 15');
+ok(/Mica 2/.test(await p.textContent('#fol-itens')),'parte em micas de 13 (lista)');
 await p.fill('#fol-in',cods[0]);await p.press('#fol-in','Enter');await p.waitForTimeout(100);
 ok(await p.evaluate(()=>fols[0].itens.length)===16,'não repete o mesmo artigo');
 // ordem
@@ -27,8 +27,14 @@ await p.fill('.fol-n[data-i="0"]','Nome Curto');await p.press('.fol-n[data-i="0"
 ok(await p.evaluate(()=>fols[0].itens[0].n==='Nome Curto'),'nome na folha editável');
 await p.click('#fol [data-a=imp]');await p.waitForSelector('#fol-saida a[download]',{timeout:20000});
 const pdf=await p.evaluate(async()=>{const t=await window.__folUltimo.text();return {pags:(t.match(/\/Type \/Page /g)||[]).length,ini:t.slice(0,8)};});
-ok(pdf.ini.startsWith('%PDF')&&pdf.pags===2,'PDF com 2 páginas (2 micas de 15)');
+ok(pdf.ini.startsWith('%PDF')&&pdf.pags===2,'PDF com 2 páginas (2 micas)');
 ok(/Em dia/.test(await p.textContent('#fol')),'depois de imprimir: em dia');
+await p.selectOption('#fol-fmt','etq');await p.waitForTimeout(150);
+ok(await p.evaluate(()=>fols[0].fmt==='etq'&&folN(fols[0])===15)&&/Mica 2/.test(await p.textContent('#fol-itens')),'formato Etiquetas: 15 por mica');
+ok(/Reimprimir/.test(await p.textContent('#fol')),'mudar o formato pede para reimprimir');
+await p.click('#fol [data-a=imp]');await p.waitForSelector('#fol-saida a[download]',{timeout:20000});
+await p.selectOption('#fol-fmt','lista');await p.waitForTimeout(150);
+await p.click('#fol [data-a=imp]');await p.waitForSelector('#fol-saida a[download]',{timeout:20000});
 // preço muda na lista de artigos
 const c3=cods[3];
 await p.evaluate(c=>{lookup(c).preco='99,99';},c3);
