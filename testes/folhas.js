@@ -16,7 +16,7 @@ ok(/Ainda não há folhas/.test(await p.textContent('#fol')),'sem folhas: mensag
 await p.click('#fol [data-a=nova]');await p.waitForSelector('#dlg.on');await p.fill('#dlg-i','Arca 1 · Teste');await p.click('#dlg-ok');await p.waitForTimeout(200);
 for(const c of cods.slice(0,16)){await p.fill('#fol-in',c);await p.press('#fol-in','Enter');await p.waitForTimeout(60);}
 ok(await p.evaluate(()=>fols[0].itens.length)===16,'16 artigos na folha');
-ok(/Mica 2/.test(await p.textContent('#fol-itens')),'parte em micas de 14');
+ok(/Mica 2/.test(await p.textContent('#fol-itens')),'parte em micas de 15');
 await p.fill('#fol-in',cods[0]);await p.press('#fol-in','Enter');await p.waitForTimeout(100);
 ok(await p.evaluate(()=>fols[0].itens.length)===16,'não repete o mesmo artigo');
 // ordem
@@ -27,7 +27,7 @@ await p.fill('.fol-n[data-i="0"]','Nome Curto');await p.press('.fol-n[data-i="0"
 ok(await p.evaluate(()=>fols[0].itens[0].n==='Nome Curto'),'nome na folha editável');
 await p.click('#fol [data-a=imp]');await p.waitForSelector('#fol-saida a[download]',{timeout:20000});
 const pdf=await p.evaluate(async()=>{const t=await window.__folUltimo.text();return {pags:(t.match(/\/Type \/Page /g)||[]).length,ini:t.slice(0,8)};});
-ok(pdf.ini.startsWith('%PDF')&&pdf.pags===2,'PDF com 2 páginas (2 micas)');
+ok(pdf.ini.startsWith('%PDF')&&pdf.pags===2,'PDF com 2 páginas (2 micas de 15)');
 ok(/Em dia/.test(await p.textContent('#fol')),'depois de imprimir: em dia');
 // preço muda na lista de artigos
 const c3=cods[3];
@@ -45,7 +45,11 @@ await p.click('#fol [data-a=nova]');await p.waitForSelector('#dlg.on');await p.f
 await p.fill('#fol-in',cods[5]);await p.press('#fol-in','Enter');await p.waitForSelector('#dlg.on');
 ok(/já está na folha/.test(await p.textContent('#dlg-m')),'avisa que o artigo já está noutra folha');await p.click('#dlg-ok');await p.waitForTimeout(200);
 ok(await p.evaluate(c=>fols[1].itens.length===1&&!fols[0].itens.some(i=>i.cod===c),cods[5]),'passa o artigo para a folha nova');
-ok(await p.evaluate(()=>folKg({desc:'Camarao Venamei Kg'})&&!folKg({desc:'Batata 2,5Kg'})&&!folKg({desc:'Ervilhas 1 kg'})),'preço por kg só quando o artigo é vendido ao kg');
+// conteúdo escrito na folha: dá o preço por kg e fica para as etiquetas de prateleira
+await p.fill('.fol-cv[data-i="0"]','0,7');await p.press('.fol-cv[data-i="0"]','Tab');await p.waitForTimeout(150);await p.selectOption('.fol-cu[data-i="0"]','kg');await p.waitForTimeout(150);
+ok(await p.evaluate(c=>{const e=folEtq({cod:c});return e.cv===0.7&&e.cu==='kg'&&etqOver[c].cv===0.7;},cods[5]),'conteúdo escrito na folha fica guardado (0,7 kg)');
+ok(/€\/kg/.test(await p.textContent('#fol-itens')),'mostra o preço por kg na lista');
+ok(await p.evaluate(()=>{const a=artigos.find(x=>x.rg&&x.cod&&lookup(x.cod)===x&&numPT(x.preco)>0);if(!a)return true;const e=folEtq({cod:a.cod});return !e.bal&&e.cv===1&&e.cu==='kg'&&Math.abs(etqPPU(e)-numPT(a.preco))<1e-9;}),'vendido ao kg: sem «€/kg» no preço, preço por kg em letra pequena');
 // guarda no aparelho
 await p.reload();await p.waitForFunction(()=>typeof artigos!=='undefined'&&artigos.length>1000,null,{timeout:40000});
 await p.click('[data-t=etq]');await p.waitForTimeout(300);await p.click('#etq-fol button');await p.waitForTimeout(300);
