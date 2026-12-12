@@ -223,6 +223,8 @@
 
 <section id="cmp"></section>
 
+<section id="fol"></section>
+
 <section id="art">
   <div class="card">
     <div class="big">Lista de artigos</div>
@@ -559,9 +561,12 @@ function resolver(lido, usar, src) {
 }
 
 /* ---------- GS1-128: validade, lote e unidades da caixa ---------- */
-const VERSAO = 'v43', VERSAO_DATA = '10/12/2026 00:22';
+const VERSAO = 'v44', VERSAO_DATA = '12/12/2026 18:30';
 // Novidades de cada versão em relação à anterior (a mais recente primeiro). Acrescenta aqui a cada versão nova.
 const NOVIDADES = [
+  { v: 'v44', data: '12/12/2026 18:30', itens: [
+    'Etiquetas: novas 📋 Folhas de preços, para as arcas de congelados. Crias uma folha por arca, picas os artigos pela ordem em que estão e imprimes em A4 ao alto (corta-se a 20 cm para a mica, até 14 artigos por mica).',
+    'Quando a lista de artigos traz preços novos, a app avisa quais folhas reimprimir e o que mudou (ex.: Pescada 6,49 € → 6,99 €). Imprimes só essas.' ] },
   { v: 'v43', data: '10/12/2026 00:22', itens: [
     'Compras: as consultas 1 e 2 (documentos e linhas de compra) passam a tirar os últimos 2 anos. Entram também os artigos que não compraste este ano; esses mostram a data da última compra. A frequência de cada fornecedor continua a contar só os últimos 12 meses.' ] },
   { v: 'v42', data: '10/12/2026 00:19', itens: [
@@ -817,12 +822,13 @@ function dlg(msg, valor) {
 /* ---------- separadores ---------- */
 function irPara(t) {
   document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === t));
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === (t === 'fol' ? 'etq' : t)));
   $('#doc-bar').hidden = t !== 'inv';
   if (t === 'inv') renderLeituras();
   if (t === 'fat') ftAbrirSeparador();
   if (t === 'etq') etqAbrir();
   if (t === 'cmp') cmpAbrir();
+  if (t === 'fol') folAbrir();
   window.scrollTo(0, 0);
   ajudaPrimeiraVez(t);
 }
@@ -934,6 +940,7 @@ const AJUDA = {
   fat: ['Faturas', [['Nova fatura', 'Dá um nome, escolhe o armazém e o ficheiro do fornecedor (Excel, PDF ou CSV).'], ['Pica o que chegou', '📷 Picar cada artigo e confirma a quantidade recebida.'], ['Termina', '✅ Terminar e ver relatório: vês as diferenças e geras o ficheiro .plt.']]],
   etq: ['Etiquetas', [['Junta artigos', 'Lê os códigos, pesquisa por nome, ou junta todos os artigos de uma guia.'], ['Confirma cada etiqueta', 'Verifica a descrição, o preço e o conteúdo (litros/kg). Podes corrigir à mão.'], ['Imprime', 'Gera o PDF e imprime em A4 a 100% (tamanho real).']]],
   cmp: ['Compras', [['Carrega os dados', 'Tira as 3 consultas no ERP (estão aqui, em «Como tirar os ficheiros») e carrega os ficheiros CSV. Ficam só neste aparelho.'], ['Escolhe fornecedor e loja', 'Confirma as datas de entrega e toca em «Calcular sugestão».'], ['Revê a lista', 'Muda as quantidades que quiseres. 📌 Fixa o fornecedor de um artigo se souberes melhor do que a app.']]],
+  fol: ['Folhas de preços', [['Cria uma folha por arca', 'Ex.: «Arca 1 · Carne». Pica os artigos pela ordem em que estão na arca.'], ['Imprime', 'A4 ao alto, a 100 %. Corta pela linha tracejada (20 cm) e mete na mica. Cada mica leva até 14 artigos.'], ['Quando os preços mudam', 'A app diz quais folhas reimprimir e o que mudou. Imprimes só essas.']]],
   art: ['Mais', [['Lista de artigos', 'Atualiza-se sozinha quando abres a app com internet.'], ['POS de emergência', 'Para vender quando o POS normal falha. Funciona sem internet.'], ['Versão', 'Em baixo vês a versão da app e as novidades.']]]
 };
 function mostrarAjuda(t) {
@@ -1427,6 +1434,7 @@ $('#ar-upd').addEventListener('click', async () => {
 <script src="faturas.js"></script>
 <script src="etiquetas.js"></script>
 <script src="compras.js"></script>
+<script src="folhas.js"></script>
 <div id="dlg"><div class="box"><h3>Bom Dia São Jorge</h3><p id="dlg-m"></p><input type="text" id="dlg-i" autocomplete="off"><div class="row"><button class="sec" id="dlg-c">Cancelar</button><button class="pri" id="dlg-ok">OK</button></div></div></div>
 </body>
 </html>
