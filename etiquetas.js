@@ -181,7 +181,8 @@ const etqSalvarOv = () => kvSet('etqOver', etqOver);
 function etqMontar() {
   if (etqMontado) return; etqMontado = true;
   $('#etq').innerHTML =
-    '<div class="card" style="margin-top:0"><div class="big">🏷 Etiquetas de prateleira</div><div class="muted">65 × 35 mm · 24 por folha A4 (3 × 8)</div>' +
+    '<div class="card" style="margin-top:0" id="etq-fol"></div>' +
+    '<div class="card"><div class="big">🏷 Etiquetas de prateleira</div><div class="muted">65 × 35 mm · 24 por folha A4 (3 × 8)</div>' +
     '<label>Juntar os artigos de uma guia</label><div class="row"><select id="etq-doc" style="flex:3"></select><button class="pri" id="etq-doc-ok" style="flex:1">Juntar</button></div>' +
     '<label>Ou acrescentar um artigo</label><div class="row"><input type="search" id="etq-in" placeholder="Código ou nome (Enter)" autocomplete="off" style="flex:3"><button class="pri" id="etq-cam" style="flex:1" title="Ler código com a câmara">📷</button></div>' +
     '<div id="etq-res"></div></div>' +
@@ -190,6 +191,7 @@ function etqMontar() {
     '<label>Começar na etiqueta n.º (para aproveitar uma folha já usada)</label><input type="text" id="etq-salto" inputmode="numeric" value="1" style="width:100px">' +
     '<div class="row" style="margin-top:8px"><button class="pri" id="etq-pdf" style="font-size:18px;padding:14px">📄 Criar PDF</button><button class="red" id="etq-limpar">Limpar lista</button></div>' +
     '<div id="etq-saida"></div></div>';
+  $('#etq-fol').addEventListener('click', e => { if (e.target.closest('button')) irPara('fol'); });
   $('#etq-doc-ok').addEventListener('click', etqJuntarGuia);
   $('#etq-in').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); etqPesquisa($('#etq-in').value); } });
   $('#etq-cam').addEventListener('click', async () => { const raw = await lerCodigo(); if (raw) { $('#etq-in').value = limpar(raw); etqPesquisa(raw); } });
@@ -207,6 +209,8 @@ async function etqAbrir() {
   $('#etq-doc').disabled = $('#etq-doc-ok').disabled = !docs.length;
   if (docId) $('#etq-doc').value = docId;
   await etqCarregarImgs(); etqRender();
+  await folCarregar(); const pf = folPendentes();
+  $('#etq-fol').innerHTML = '<div class="row" style="align-items:center"><div style="flex:3"><b>📋 Folhas de preços (arcas)</b><div class="muted">' + (pf.length ? '⚠ ' + pf.length + ' folha(s) para reimprimir: ' + pf.map(f => esc(f.nome)).join(' · ') : fols.length ? fols.length + ' folha(s), todas em dia' : 'Listas de preços em A4 para as micas das arcas') + '</div></div><button class="' + (pf.length ? 'pri' : 'sec') + '" style="flex:1">Abrir</button></div>';
 }
 function etqAdd(a, lido) {
   const cod = a.cod || a.bar, e = etqNova(a, lido);
