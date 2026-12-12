@@ -207,8 +207,10 @@ function cmpCalcular(forn, arm, e1, e2) {
     if (art === codTaxa || /^valor\s+de?\s*deposito/i.test(desc)) continue;     // taxa Volta: não se compra
     const precos = ix.porArt.get(art), meu = precos[forn];
     const esc1 = cmpEscolherFornecedor(art, ix, hoje);
+    // stock total (Vales + Cais): há transferências por fazer, por isso o negativo de uma loja desconta na outra
     const st = a && a.stk ? a.stk.find(s => s.l === 'Arm. ' + arm) : null;
-    const stkErp = st ? st.q : 0, stk = Math.max(0, stkErp);
+    const stkErp = st ? st.q : 0, stkOutra = a && a.stk ? a.stk.filter(s => s !== st).reduce((t, s) => t + s.q, 0) : 0;
+    const stk = stkErp + stkOutra <= 0 ? 0 : Math.max(0, stkErp + Math.min(0, stkOutra));
     const x = cmpD.vend[art + '|' + arm];
     const prev = P.periodo(x, hoje, e2), media8 = P.rec(x), ultSem = P.sem(x, P.wHoje - 1);
     const perdas = x && x.p ? x.p.slice(Math.max(0, P.wHoje - 52 - x.s)).reduce((t, v) => t + v, 0) : 0;
@@ -225,7 +227,10 @@ function cmpCalcular(forn, arm, e1, e2) {
     }
     if (cat !== 'outro' && prev <= 0.05 && stkErp >= 0 && !sug) cat = 'semv';
     if (cat === 'todos' && sug > 0) cat = 'enc';
-    if (stkErp < 0) notas.push('Stock negativo no ERP (' + cmpQ(stkErp) + '): conta como 0');
+    const outraNome = arm === '1' ? 'Cais' : 'Vales';
+    if (stkErp < 0) notas.push('Stock negativo aqui no ERP (' + cmpQ(stkErp) + '; ' + outraNome + ' ' + cmpQ(stkOutra) + '): deve haver transferência por fazer. Conta como 0');
+    else if (stkErp > 0 && stkErp + stkOutra <= 0) notas.push('Stock total ' + cmpQ(stkErp + stkOutra) + ' (aqui ' + cmpQ(stkErp) + ', ' + outraNome + ' ' + cmpQ(stkOutra) + '): conta como sem stock');
+    else if (stkOutra < 0 && stkErp > 0) notas.push(outraNome + ' negativo no ERP (' + cmpQ(stkOutra) + '): transferência por fazer? Conta aqui com ' + cmpQ(stk) + ' em vez de ' + cmpQ(stkErp));
     if (meu.promo) notas.push('🏷️ Última compra em promoção: ' + cmpEur(meu.ultC) + ' (habitual ' + cmpEur(meu.hab) + ')');
     for (const o of outros) {
       if (o.hab < meu.hab && o.antigo && cat !== 'outro') notas.push(o.nome + ': ' + cmpEur(o.hab) + ' mas a última compra foi a ' + cmpFmt(o.ult) + ' (pode ter deixado de vender ou mudado o preço)');
@@ -235,7 +240,7 @@ function cmpCalcular(forn, arm, e1, e2) {
     if (cmpFixo[art] === forn) notas.push('📌 Fixado neste fornecedor');
     if (perdas > 0) notas.push('Perdas no último ano: ' + cmpQ(perdas));
     if (sug > 0 && meu.cx > 1 && sug >= 2 * (prev + 0.01) && sug > stk + prev * 2) notas.push('Caixa de ' + meu.cx + ' para ~' + cmpQ(prev) + ' previstos');
-    linhas.push({ art, desc, cat, stkErp, stk, prev, media8, ultSem, cx: meu.cx, custo: meu.hab, sug, notas, fixo: cmpFixo[art] || '' });
+    linhas.push({ art, desc, cat, stkErp, stkOutra, stk, prev, media8, ultSem, cx: meu.cx, custo: meu.hab, sug, notas, fixo: cmpFixo[art] || '' });
   }
   const ordem = { enc: 0, todos: 1, semv: 2, outro: 3 };
   linhas.sort((p, q) => ordem[p.cat] - ordem[q.cat] || q.sug * q.custo - p.sug * p.custo || q.prev - p.prev || p.desc.localeCompare(q.desc));
@@ -327,7 +332,7 @@ function cmpRender() {
 }
 function cmpItem(l) {
   const q = cmpQtd(l), ix = cmpIdx;
-  const info = 'Stock ' + cmpQ(l.stk) + (l.stkErp < 0 ? ' (ERP ' + cmpQ(l.stkErp) + ')' : '') + ' · média 8 sem. ' + cmpQ(l.media8) + ' · previsão ' + cmpQ(l.prev) + ' · cx ' + l.cx;
+  const info = 'Stock ' + cmpQ(l.stk) + (l.stk !== l.stkErp ? ' (ERP aqui ' + cmpQ(l.stkErp) + ', outra loja ' + cmpQ(l.stkOutra) + ')' : '') + ' · média 8 sem. ' + cmpQ(l.media8) + ' · previsão ' + cmpQ(l.prev) + ' · cx ' + l.cx;
   const outro = l.cat === 'outro';
   const fixar = l.fixo === cmpRes.forn ? '<button class="sec cmp-fix" data-a="' + esc(l.art) + '" data-f="" style="padding:4px 8px;font-size:12px">📌 Tirar fixação</button>'
     : '<button class="sec cmp-fix" data-a="' + esc(l.art) + '" data-f="' + esc(cmpRes.forn) + '" style="padding:4px 8px;font-size:12px">📌 Fixar neste fornecedor</button>';

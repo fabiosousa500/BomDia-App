@@ -69,7 +69,7 @@ Decidido com o Fábio (dezembro 2026). Ecrã novo «Compras» na app.
 **Aprendido na 1.ª análise (dez 2026)**
 - Preço de um fornecedor com mais de **60 dias** conta como antigo: se o outro tem preço recente, ganha o recente (e mostrar nota com o preço antigo). Ideal no futuro: tabelas de preços dos fornecedores.
 - Previsão nunca abaixo de **60 % da média das últimas 8 semanas** (artigos que antes não se vendiam nesta altura).
-- Stock negativo no ERP conta como 0 e leva nota; artigo sem vendas há 8 semanas → sugestão 0 com nota («rutura?» se vendia no ano passado).
+- Stock (desde a v47): conta o **stock total**. O negativo de uma loja desconta na outra (transferência por fazer); loja negativa conta 0; total ≤ 0 = sem stock; sempre com nota. Artigo sem vendas há 8 semanas → sugestão 0 com nota («rutura?» se vendia no ano passado).
 - Caixa de compra deduzida das quantidades habituais compradas a esse fornecedor.
 - Tirar das compras o artigo «VALOR DE DEPOSITO» (taxa Volta).
 - Mostrar sempre, em abas, os artigos que ficam de fora (mais baratos no outro fornecedor, sem vendas na loja).

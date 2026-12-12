@@ -561,9 +561,11 @@ function resolver(lido, usar, src) {
 }
 
 /* ---------- GS1-128: validade, lote e unidades da caixa ---------- */
-const VERSAO = 'v46', VERSAO_DATA = '12/12/2026 20:30';
+const VERSAO = 'v47', VERSAO_DATA = '12/12/2026 22:00';
 // Novidades de cada versão em relação à anterior (a mais recente primeiro). Acrescenta aqui a cada versão nova.
 const NOVIDADES = [
+  { v: 'v47', data: '12/12/2026 22:00', itens: [
+    'Compras: o stock passa a contar com as duas lojas. Se uma loja está negativa no ERP (transferência por fazer), esse negativo desconta no stock da outra. Ex.: Cais 4 e Vales −3 conta só 1 no Cais; Cais 1 e Vales −1 conta como sem stock. Aparece sempre uma nota.' ] },
   { v: 'v46', data: '12/12/2026 20:30', itens: [
     'Folhas de preços: novo formato Lista (o normal), no estilo das etiquetas: cabeçalho preto com o logo, nomes em maiúsculas, preço no bloco amarelo e preço por kg/litro em letra pequena. 13 artigos por mica.',
     'Em cada folha escolhes o formato: Lista ou Etiquetas de prateleira (15 por mica).' ] },
