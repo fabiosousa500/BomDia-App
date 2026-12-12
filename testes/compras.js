@@ -66,5 +66,13 @@ await p.reload();await p.waitForFunction(()=>typeof artigos!=='undefined'&&artig
 await p.click('[data-t=cmp]');await p.waitForTimeout(300);await p.selectOption('#cmp-forn','20');await p.selectOption('#cmp-arm','3');
 await p.fill('#cmp-e1',e1);await p.fill('#cmp-e2',e2);await p.click('#cmp-calc');await p.waitForSelector('.cmp-filtro');
 ok(await p.evaluate(([a,c])=>cmpQtd(cmpRes.linhas.find(l=>l.art===a))===50&&cmpFixo[c]==='20',[A,C]),'depois de reabrir: dados, quantidade e fixação mantêm-se');
+// stock total: o negativo de uma loja desconta na outra (transferências por fazer)
+const st=await p.evaluate(a=>{const art=artigos[idxCod.get(a)],old=art.stk,r={};
+ const t=(v,c)=>{art.stk=[{l:'Arm. 1',q:v},{l:'Arm. 3',q:c}];const l=cmpCalcular(cmpRes.forn,'3',cmpRes.e1,cmpRes.e2).linhas.find(x=>x.art===a);return {stk:l.stk,n:l.notas.join(' | ')};};
+ r.a=t(-3,4);r.b=t(5,-2);r.c=t(-1,1);r.d=t(2,3);art.stk=old;return r;},A);
+ok(st.a.stk===1&&/Vales negativo/.test(st.a.n),'Cais 4 e Vales −3: conta 1 no Cais, com nota');
+ok(st.b.stk===0&&/transferência por fazer/.test(st.b.n),'Cais −2: conta 0, com nota');
+ok(st.c.stk===0&&/sem stock/.test(st.c.n),'Cais 1 e Vales −1: stock total 0, sem stock');
+ok(st.d.stk===3,'sem negativos: conta o stock da loja ('+st.d.stk+')');
 ok(er.length===0,'sem erros na página '+er.join(' | '));
 await b.close();srv.close();process.exit(fl?1:0)})();
