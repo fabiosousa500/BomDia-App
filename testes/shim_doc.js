@@ -12,12 +12,15 @@ const script = () => {
     } catch (e) { }
   }, 30);
 };
+// Desde a v48 a app precisa de código de acesso e a lista é trancada: nos testes entra como «dono» e lê o artigos.csv
+// (cópia local, fora do git) sem chave. O teste acesso.js desliga isto com window.__acessoTeste = null.
+const acesso = () => { window.__acessoTeste = { t: 'dono', n: 'Teste', plano: true, p: [] }; };
 const orig = pw.chromium.launch.bind(pw.chromium);
 pw.chromium.launch = async (...a) => {
   const b = await orig(...a);
   const nc = b.newContext.bind(b);
-  b.newContext = async (...x) => { const c = await nc(...x); await c.addInitScript(script); return c; };
+  b.newContext = async (...x) => { const c = await nc(...x); await c.addInitScript(acesso); await c.addInitScript(script); return c; };
   const np = b.newPage.bind(b);
-  b.newPage = async (...x) => { const p = await np(...x); await p.addInitScript(script); return p; };
+  b.newPage = async (...x) => { const p = await np(...x); await p.addInitScript(acesso); await p.addInitScript(script); return p; };
   return b;
 };

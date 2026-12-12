@@ -112,6 +112,8 @@
   .stat b{display:block;font-size:20px;color:var(--az)}
   .loading{position:fixed;inset:0;background:#fffc;z-index:40;display:none;align-items:center;justify-content:center;font-size:18px}
   [hidden]{display:none!important}
+  body.semprecos .stk,body.semprecos #iv-preco{display:none!important}   /* acesso sem «Preços»: não mostra preços nem stock */
+  .ac-op{display:flex;gap:10px;align-items:center;font-size:16px;margin:8px 0}.ac-op input{width:22px;height:22px}
   #dlg{position:fixed;inset:0;background:#000a;z-index:60;display:none;align-items:center;justify-content:center;padding:20px}
   #dlg.on{display:flex}
   #dlg .box{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:420px;border-top:6px solid var(--ye)}
@@ -226,12 +228,30 @@
 <section id="fol"></section>
 
 <section id="art">
+  <div class="card" id="ac-card">
+    <div class="big">🔐 Acesso deste telemóvel</div>
+    <p id="ac-info" style="margin:8px 0"></p>
+    <div id="ac-dono" hidden>
+      <button class="pri" id="ac-dar" style="width:100%;margin:4px 0">➕ Dar acesso a alguém</button>
+      <button class="sec" id="ac-pub" style="width:100%;margin:4px 0">📤 Publicar lista nova do ERP</button>
+      <input type="file" id="ac-csv" accept=".csv,.txt,text/csv,text/plain" hidden>
+      <button class="sec" id="ac-pin" style="width:100%;margin:4px 0">🔢 Mudar o código do POS</button>
+      <details style="margin-top:10px">
+        <summary class="muted">Publicar com um toque (token do GitHub)</summary>
+        <p class="muted">Sem token, a app transfere o ficheiro <b>artigos.enc</b> e tens de o carregar no GitHub, no ramo «lista». Com um token, publica sozinha. O token fica só neste telemóvel.</p>
+        <p class="muted">GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token. Em «Repository access» escolhe só <b>BomDia-App</b>; em «Permissions» dá <b>Contents: Read and write</b>.</p>
+        <input type="text" id="ac-tok" placeholder="github_pat_..." autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button class="sec" id="ac-tok-g">Guardar token</button>
+      </details>
+    </div>
+    <button class="red" id="ac-sair" style="width:100%;margin-top:10px">Sair deste telemóvel</button>
+  </div>
   <div class="card">
     <div class="big">Lista de artigos</div>
     <p class="muted" id="ar-info">Nenhuma lista carregada.</p>
     <p class="muted">A lista atualiza-se sozinha sempre que abres a app com internet.</p>
     <button class="pri" id="ar-upd" style="width:100%">🔄 Atualizar lista agora</button>
-    <details style="margin-top:16px">
+    <details style="margin-top:16px" id="ar-manual">
       <summary class="muted">Avançado: carregar um ficheiro CSV manualmente</summary>
       <label>Ficheiro CSV (Google Sheets → Ficheiro → Transferir → Valores separados por vírgulas)</label>
       <input type="file" id="ar-file" accept=".csv,.txt,text/csv,text/plain" style="margin:8px 0;width:100%">
@@ -252,7 +272,7 @@
       <button class="sec" id="cfg-save">Guardar</button>
     </details>
   </div>
-  <a class="btn-link" href="pos.html" target="_blank">🛒 Abrir o POS de emergência<small>computador ou telemóvel</small></a>
+  <a class="btn-link" href="pos.html" target="_blank" id="ar-pos">🛒 Abrir o POS de emergência<small>computador ou telemóvel</small></a>
   <div class="muted" id="ver" style="margin:18px 0 8px;text-align:center"></div>
 </section>
 
@@ -261,6 +281,7 @@
 <div class="loading" id="loading">A carregar artigos...</div>
 
 <script src="config.js"></script>
+<script src="acesso.js"></script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
@@ -561,9 +582,16 @@ function resolver(lido, usar, src) {
 }
 
 /* ---------- GS1-128: validade, lote e unidades da caixa ---------- */
-const VERSAO = 'v47', VERSAO_DATA = '12/12/2026 22:00';
+const VERSAO = 'v48', VERSAO_DATA = '13/12/2026 00:30';
 // Novidades de cada versão em relação à anterior (a mais recente primeiro). Acrescenta aqui a cada versão nova.
 const NOVIDADES = [
+  { v: 'v48', data: '13/12/2026 00:30', itens: [
+    'Segurança: a app passa a precisar de um código de acesso. Cada pessoa entra pelo link que o Fábio lhe envia.',
+    'A lista de artigos (preços e stock) é publicada trancada: quem não tem acesso não a consegue ler.',
+    'O Fábio pode dar acesso total (pessoas de confiança) ou acesso só a algumas partes, por umas horas (no máximo 1 dia). Quando acaba, a app bloqueia e apaga a lista desse telemóvel.',
+    'Sem o acesso a «Preços», a Contagem não mostra preços nem stock.',
+    'O POS de emergência pede sempre o código do POS. A lista atualiza-se na mesma, sem o código.',
+    'Mais → Acesso: ver o acesso deste telemóvel e sair. No telemóvel do Fábio: dar acessos, publicar a lista nova do ERP e mudar o código do POS.' ] },
   { v: 'v47', data: '12/12/2026 22:00', itens: [
     'Compras: o stock passa a contar com as duas lojas. Se uma loja está negativa no ERP (transferência por fazer), esse negativo desconta no stock da outra. Ex.: Cais 4 e Vales −3 conta só 1 no Cais; Cais 1 e Vales −1 conta como sem stock. Aparece sempre uma nota.' ] },
   { v: 'v46', data: '12/12/2026 20:30', itens: [
@@ -829,6 +857,7 @@ function dlg(msg, valor) {
 
 /* ---------- separadores ---------- */
 function irPara(t) {
+  if (t !== 'art' && !acPode(t === 'fol' ? 'etq' : t)) t = acPrimeiro();
   document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === t));
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === (t === 'fol' ? 'etq' : t)));
   $('#doc-bar').hidden = t !== 'inv';
@@ -1162,7 +1191,7 @@ $('#iv-dias').addEventListener('input', e => { kvSet('avisoDias', e.target.value
 $('#iv-arm').addEventListener('change', e => { const d = docAtual(); if (d) { d.arm = e.target.value.trim(); gravarDocs(); } });
 
 /* ---------- LEITURAS e exportação ---------- */
-function precoDe(l) { const a = lookup(l.final); return a && a.preco ? fmtPreco(a.preco) + (a.dep > 0 ? ' · ♻️ ' + eur(a.dep * l.qtd) : '') : ''; }
+function precoDe(l) { if (!acPode('precos')) return ''; const a = lookup(l.final); return a && a.preco ? fmtPreco(a.preco) + (a.dep > 0 ? ' · ♻️ ' + eur(a.dep * l.qtd) : '') : ''; }
 let ltTodas = false, ltUltimo = null, ltOrdem = false, ltMover = null;   // ltUltimo: linha picada mais recentemente (destacada); ltOrdem: vista pela ordem do ficheiro; ltMover: id da linha a mudar de posição
 function renderLeituras() {
   const f = norm($('#lt-f').value);
@@ -1350,6 +1379,7 @@ $('#ar-file').addEventListener('change', async e => {
       await kvSet('artigos', artigos); await kvSet('artigosData', Date.now()); await kvDel('listaHash'); await kvSet('listaMudou', Date.now()); await kvDel('listaPub');
       infoArtigos(Date.now()); toast('✔ ' + nUn + ' artigos carregados.');
     }
+    if (novos.length && acesso && acesso.t === 'dono') await acPublicarUI(decodificarCSV(await f.arrayBuffer()));
   } catch (err) { toast('Erro a ler o ficheiro: ' + err.message, 5000); }
   $('#loading').style.display = 'none'; e.target.value = '';
 });
@@ -1361,28 +1391,25 @@ $('#ar-del').addEventListener('click', async () => {
 /* ---------- atualização automática da lista ---------- */
 function hashTexto(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + '-' + s.length; }
 async function atualizarLista(manual) {
-  if (typeof LISTA_URL === 'undefined' || !LISTA_URL) return false;
+  if (typeof LISTA_URL === 'undefined' || !LISTA_URL || !acValido()) return false;
   try {
-    const r = await fetch(LISTA_URL, { cache: 'no-cache' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const txt = decodificarCSV(await r.arrayBuffer());
-    if (/^\s*<(!doctype|html)/i.test(txt)) throw new Error('ficheiro inválido');   // nunca aceitar uma página HTML como lista
-    const h = hashTexto(txt);
-    if (artigos.length && h === (await kvGet('listaHash'))) {
+    const L = await acObterLista(LISTA_URL, artigos.length ? await kvGet('listaId') : null);
+    if (L.igual) {
       await kvSet('artigosData', Date.now()); infoArtigos(Date.now());
       if (manual) toast('A lista já está atualizada.');
       return true;
     }
-    const novos = construirArtigos(parseCSV(txt));
+    if (/^\s*<(!doctype|html)/i.test(L.txt)) throw new Error('ficheiro inválido');   // nunca aceitar uma página HTML como lista
+    const novos = construirArtigos(parseCSV(L.txt));
     if (!novos.length) throw new Error('lista vazia');
     artigos = novos; indexar();
-    await kvSet('artigos', artigos); await kvSet('artigosData', Date.now()); await kvSet('listaHash', h); await kvSet('listaMudou', Date.now());
-    { const lm = Date.parse(r.headers.get('last-modified') || ''); await kvSet('listaPub', isNaN(lm) ? null : lm); }
+    await kvSet('artigos', artigos); await kvSet('artigosData', Date.now()); await kvSet('listaId', L.id); await kvSet('listaMudou', Date.now());
+    await kvSet('listaPub', L.pub);
     infoArtigos(Date.now());
     toast('✔ Lista atualizada: ' + nUn.toLocaleString('pt-PT') + ' artigos');
     return true;
   } catch (e) {
-    if (manual || !artigos.length) toast('Não consegui atualizar a lista (' + e.message + '). ' + (artigos.length ? 'Continua a usar a última lista guardada.' : 'Liga-te à internet e tenta outra vez.'), 5000);
+    if (manual || !artigos.length) toast('Não consegui atualizar a lista (' + e.message + '). ' + (artigos.length ? 'Continua a usar a última lista guardada.' : 'Liga-te à internet e tenta outra vez.'), 6000);
     return false;
   }
 }
@@ -1393,8 +1420,100 @@ $('#ar-upd').addEventListener('click', async () => {
   $('#loading').style.display = 'none';
 });
 
+/* ---------- ACESSOS (ver acesso.js) ---------- */
+function acPrimeiro() { const t = ['precos', 'inv', 'fat', 'etq', 'cmp'].find(x => acPode(x)); return t || 'art'; }
+function acAplicar() {
+  document.querySelectorAll('#tabs button').forEach(b => { b.hidden = b.dataset.t !== 'art' && !acPode(b.dataset.t); });
+  document.body.classList.toggle('semprecos', !acPode('precos'));
+  $('#ar-pos').hidden = !acPode('pos');
+  const dono = !!acesso && acesso.t === 'dono';
+  $('#ac-dono').hidden = !dono; $('#ar-manual').hidden = !dono;
+  $('#ac-info').innerHTML = acDescricao();
+  $('#ac-sair').hidden = !acesso || !!acTeste;
+}
+async function acPublicarUI(csv) {
+  $('#loading').style.display = 'flex'; $('#loading').textContent = 'A trancar a lista...';
+  try {
+    const r = await acTrancar(csv);
+    await kvSet('listaId', r.id); await kvSet('listaPub', r.pub);
+    const tok = await kvGet('ghToken');
+    if (tok) {
+      $('#loading').textContent = 'A publicar no GitHub...';
+      try { await acPublicarGitHub(r.texto, tok); $('#loading').style.display = 'none'; toast('✔ Lista publicada. Os outros telemóveis recebem-na quando abrirem a app.', 6000); return; }
+      catch (e) { $('#loading').style.display = 'none'; await dlg('Não consegui publicar no GitHub (' + e.message + '). Vou transferir o ficheiro para o carregares à mão.'); }
+    }
+    $('#loading').style.display = 'none';
+    transferir(r.texto, 'artigos.enc');
+    if (await dlg('Ficheiro «artigos.enc» transferido.\n\nAgora carrega-o no GitHub, no ramo «lista» (o nome tem de ser exatamente artigos.enc). Abrir o GitHub?'))
+      window.open('https://github.com/' + AC_REPO + '/upload/' + AC_RAMO, '_blank');
+  } catch (e) { $('#loading').style.display = 'none'; toast('Erro a trancar a lista: ' + e.message, 6000); }
+  finally { $('#loading').textContent = 'A carregar artigos...'; }
+}
+$('#ac-pub').addEventListener('click', () => $('#ac-csv').click());
+$('#ac-csv').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = '';
+  const txt = decodificarCSV(await f.arrayBuffer()), novos = construirArtigos(parseCSV(txt));
+  if (novos.length < 100) { toast('Este ficheiro não parece a lista de artigos do ERP.', 5000); return; }
+  if (!await dlg('Publicar esta lista com ' + novos.length.toLocaleString('pt-PT') + ' linhas?\nTodos os telemóveis com acesso passam a usá-la.')) return;
+  artigos = novos; indexar(); await kvSet('artigos', artigos); await kvSet('artigosData', Date.now()); await kvSet('listaMudou', Date.now()); infoArtigos(Date.now());
+  await acPublicarUI(txt);
+});
+$('#ac-tok-g').addEventListener('click', async () => {
+  const t = $('#ac-tok').value.trim();
+  if (t) await kvSet('ghToken', t); else await kvDel('ghToken');
+  $('#ac-tok').value = ''; toast(t ? '✔ Token guardado neste telemóvel.' : 'Token apagado.');
+});
+$('#ac-sair').addEventListener('click', async () => {
+  if (!await dlg('Sair deste telemóvel?\nA lista de artigos e os dados das compras são apagados daqui. As contagens ficam. Para voltar a entrar precisas de um código novo.')) return;
+  await acSair('Saíste. Para voltar a entrar precisas de um código.');
+});
+$('#ac-pin').addEventListener('click', async () => {
+  const a = await dlg('Novo código do POS (4 a 8 números):', '');
+  if (a === null || a === false) return;
+  if (!/^\d{4,8}$/.test(String(a).trim())) { toast('O código tem de ter 4 a 8 números.', 4000); return; }
+  const b = await dlg('Escreve outra vez o código novo:', '');
+  if (String(b).trim() !== String(a).trim()) { toast('Os códigos não são iguais. Não mudei nada.', 4000); return; }
+  await kvSet('posPinNovo', await acPinHash(String(a).trim()));
+  await dlg('Código do POS mudado neste telemóvel.\n\nNos outros telemóveis passa a valer depois de publicares a próxima lista (📤 Publicar lista nova do ERP).');
+});
+$('#ac-dar').addEventListener('click', () => {
+  const w = $('#wz'), box = $('#wz-box');
+  const fim = new Date(); fim.setHours(23, 59, 0, 0);
+  const prazos = [['fim', 'Até ao fim do dia de hoje (' + fim.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) + ')'], [2, '2 horas'], [4, '4 horas'], [8, '8 horas'], [12, '12 horas'], [24, '24 horas']];
+  box.innerHTML = '<div class="big">Dar acesso</div>' +
+    '<label>Nome da pessoa</label><input type="text" id="acd-n" autocomplete="off" placeholder="ex.: João (ajuda no inventário)">' +
+    '<button class="escolha sel" data-t="temp"><span class="e">⏱</span><span><b>Temporário</b><small>só o que escolheres, no máximo 1 dia</small></span></button>' +
+    '<button class="escolha" data-t="conf"><span class="e">🤝</span><span><b>Confiança</b><small>acesso total, para sempre</small></span></button>' +
+    '<div id="acd-temp"><label>Pode usar</label>' + AC_PERMS.map(p => '<label class="ac-op"><input type="checkbox" value="' + p[0] + '"' + (p[0] === 'inv' ? ' checked' : '') + '>' + p[1] + '</label>').join('') +
+    '<label>Durante</label><select id="acd-e">' + prazos.map(p => '<option value="' + p[0] + '">' + p[1] + '</option>').join('') + '</select></div>' +
+    '<div class="row" style="margin-top:12px"><button class="sec" id="acd-x">Cancelar</button><button class="pri" id="acd-ok">Criar código</button></div>';
+  let tipo = 'temp';
+  box.querySelectorAll('.escolha').forEach(b => b.onclick = () => { tipo = b.dataset.t; box.querySelectorAll('.escolha').forEach(x => x.classList.toggle('sel', x === b)); $('#acd-temp').hidden = tipo !== 'temp'; });
+  $('#acd-x').onclick = () => w.classList.remove('on');
+  $('#acd-ok').onclick = async () => {
+    const n = $('#acd-n').value.trim(); if (!n) { toast('Escreve o nome da pessoa.'); return; }
+    const p = [...box.querySelectorAll('#acd-temp input:checked')].map(i => i.value);
+    if (tipo === 'temp' && !p.length) { toast('Escolhe pelo menos uma coisa que a pessoa pode usar.'); return; }
+    const ev = $('#acd-e').value, e = ev === 'fim' ? Math.max(fim.getTime(), Date.now() + 36e5) : Date.now() + ev * 36e5;
+    if (tipo === 'conf' && !await dlg('Acesso TOTAL e PARA SEMPRE para ' + n + '?\nInclui as Compras (custos e vendas).')) return;
+    let cod;
+    try { cod = await acCriarCodigo({ n, t: tipo, p, e }); } catch (x) { toast('Erro: ' + x.message, 5000); return; }
+    const txt = 'Acesso à app Bom Dia para ' + n + (tipo === 'temp' ? ', até ' + acHora(Math.min(e, Date.now() + AC_MAX)) : ' (acesso total)') + '.\nToca no link para entrar:\n' + acLink(cod);
+    box.innerHTML = '<div class="big">Código criado</div><p>Envia esta mensagem só a <b>' + esc(n) + '</b>. Quem tiver o link entra na app.</p>' +
+      '<textarea readonly style="width:100%;height:120px;font-size:13px">' + esc(txt) + '</textarea>' +
+      '<div class="row" style="margin-top:10px"><button class="pri" id="acd-sh">📤 Enviar</button><button class="sec" id="acd-cp">📋 Copiar</button></div>' +
+      '<div class="row" style="margin-top:8px"><button class="sec" id="acd-f">Fechar</button></div>';
+    $('#acd-sh').onclick = async () => { try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (x) { if (x.name === 'AbortError') return; } try { await navigator.clipboard.writeText(txt); toast('Copiado.'); } catch (x) { } };
+    $('#acd-cp').onclick = async () => { try { await navigator.clipboard.writeText(txt); toast('✔ Copiado.'); } catch (x) { box.querySelector('textarea').select(); } };
+    $('#acd-f').onclick = () => w.classList.remove('on');
+  };
+  w.classList.add('on');
+});
+
 /* ---------- arranque ---------- */
 (async function init() {
+  if (!await acIniciar()) return;   // sem código de acesso válido: fica no ecrã de entrada
+  acAplicar();
   janelaUnica('bomdia-app');
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }   // pede ao telemóvel para não apagar os dados
   // 1.º as guias/inventários, à parte: se esta leitura falhar, a app não grava nada por cima
@@ -1437,6 +1556,7 @@ $('#ar-upd').addEventListener('click', async () => {
   } else {
     atualizarLista(false);   // atualiza em segundo plano; se estiver offline, usa a lista guardada
   }
+  if (!acPode('precos') && $('#precos').classList.contains('on')) irPara(acPrimeiro());   // acesso sem Preços: abre no 1.º ecrã permitido
 })();
 </script>
 <script src="faturas.js"></script>

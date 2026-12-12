@@ -1,0 +1,216 @@
+/* ================= Acessos (v48) =================
+   - A lista de artigos é publicada TRANCADA (artigos.enc): só abre com a chave da lista.
+   - Cada telemóvel entra com um código de acesso dado pelo Fábio:
+       dono      → tudo, cria códigos, publica a lista, define o código do POS
+       confiança → tudo, para sempre (tem a chave da lista)
+       temporário→ só os ecrãs escolhidos, até à hora marcada (no máximo 1 dia); depois a lista é apagada do telemóvel
+   - Os códigos são assinados pelo telemóvel do dono (ninguém os consegue alterar).
+   - O POS de emergência pede sempre o código do POS (só o Fábio sabe); a lista atualiza-se sem ele.
+   Nada disto vai para nenhum servidor: tudo é feito no próprio telemóvel. */
+'use strict';
+const AC_PUB = { kty: 'EC', crv: 'P-256', x: 'NtGJV99zJqySbq4M5J-pZ5n88TghaI9sQhKHuWbr8hk', y: 'PLRXTF9q7tSGQZLVX6K8qIafaeOM5FvwZPYnchmk8p4' };
+const AC_PERMS = [['precos', 'Preços (e stock)'], ['inv', 'Contagem (guias e inventários)'], ['fat', 'Faturas'], ['etq', 'Etiquetas e folhas de preços'], ['cmp', 'Compras (custos e vendas)'], ['pos', 'POS de emergência']];
+const AC_REPO = 'fabiosousa500/BomDia-App', AC_RAMO = 'lista';
+const AC_MAX = 24 * 3600e3;   // códigos temporários: no máximo 1 dia
+const AC_LISTA = ['artigos', 'artigosData', 'listaHash', 'listaMudou', 'listaPub', 'listaId', 'listaDK', 'posPin', 'posPinNovo'];
+const AC_DADOS = AC_LISTA.concat(['cmp_dados', 'cmp_fixo', 'cmp_enc']);   // dados das Compras (custos e vendas)
+let acesso = null;
+const acTeste = (typeof window !== 'undefined' && window.__acessoTeste) || null;   // só nos testes automáticos (lista sem chave)
+
+/* ---- utilitários ---- */
+const acS = () => crypto.subtle;
+const acEnc = new TextEncoder(), acDec = new TextDecoder();
+function acB64s(b) { b = new Uint8Array(b); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); }
+function acB64(b) { return acB64s(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function acUnB64(s) { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const t = atob(s), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return b; }
+const acRand = n => crypto.getRandomValues(new Uint8Array(n));
+const acDia = t => new Date(t).toISOString().slice(0, 10);   // dia em UTC (igual em todos os telemóveis)
+async function acGzip(bytes, des) {
+  const cs = des ? new DecompressionStream('gzip') : new CompressionStream('gzip');
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(cs)).arrayBuffer());
+}
+async function acAes(raw) { return acS().importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']); }
+async function acCifra(raw, dados) { const iv = acRand(12); return { iv: acB64(iv), c: acB64(await acS().encrypt({ name: 'AES-GCM', iv }, await acAes(raw), dados)) }; }
+async function acDecifra(raw, o) { return new Uint8Array(await acS().decrypt({ name: 'AES-GCM', iv: acUnB64(o.iv) }, await acAes(raw), acUnB64(o.c))); }
+async function acChaveDia(k, dia) {   // chave que só abre as listas publicadas nesse dia (para os códigos temporários)
+  const h = await acS().importKey('raw', acUnB64(k), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return new Uint8Array(await acS().sign('HMAC', h, acEnc.encode('dia:' + dia)));
+}
+
+/* ---- código do POS (guardado só como «impressão digital», nunca o número) ---- */
+async function acPinHash(pin, s) {
+  s = s || acB64(acRand(16));
+  const k = await acS().importKey('raw', acEnc.encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
+  const h = await acS().deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: acUnB64(s), iterations: 150000 }, k, 256);
+  return { s, i: 150000, h: acB64(h) };
+}
+async function acPinCerto(pin) {
+  const p = await kvGet('posPinNovo') || await kvGet('posPin');
+  if (!p || !p.h) return null;
+  return (await acPinHash(pin, p.s)).h === p.h;
+}
+
+/* ---- códigos de acesso ---- */
+async function acPubKey() { return acS().importKey('jwk', window.__acPubTeste || AC_PUB, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']); }
+async function acAssinar(dados) {
+  if (!acesso || acesso.t !== 'dono') throw new Error('só o telemóvel do dono cria códigos');
+  const sk = await acS().importKey('jwk', Object.assign({}, acesso.sk, { key_ops: ['sign'] }), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const p = acB64(acEnc.encode(JSON.stringify(dados)));
+  return 'BD1.' + p + '.' + acB64(await acS().sign({ name: 'ECDSA', hash: 'SHA-256' }, sk, acEnc.encode(p)));
+}
+// lê um código (ou a mensagem inteira com o link) e devolve o acesso, ou lança um erro com a explicação
+async function acLerCodigo(txt) {
+  const m = String(txt || '').match(/BD1D?\.[A-Za-z0-9_\-]+(\.[A-Za-z0-9_\-]+)?/);
+  if (!m) throw new Error('Não encontrei nenhum código. Copia a mensagem toda que o Fábio te mandou.');
+  const cod = m[0], pt = cod.split('.');
+  let d;
+  try { d = JSON.parse(acDec.decode(acUnB64(pt[1]))); } catch (e) { throw new Error('O código está incompleto. Copia a mensagem toda outra vez.'); }
+  if (pt[0] === 'BD1D') {   // código do dono: traz a chave de assinar; confirma que é a certa
+    const sk = await acS().importKey('jwk', Object.assign({}, d.sk, { key_ops: ['sign'] }), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+    const t = acEnc.encode('teste'), sig = await acS().sign({ name: 'ECDSA', hash: 'SHA-256' }, sk, t);
+    if (!await acS().verify({ name: 'ECDSA', hash: 'SHA-256' }, await acPubKey(), sig, t)) throw new Error('Este código de dono não é válido.');
+    return { t: 'dono', n: d.n || 'Fábio', k: d.k, sk: d.sk, c: Date.now() };
+  }
+  if (pt.length !== 3 || !await acS().verify({ name: 'ECDSA', hash: 'SHA-256' }, await acPubKey(), acUnB64(pt[2]), acEnc.encode(pt[1])))
+    throw new Error('Este código não é válido (pode ter sido alterado). Pede um código novo ao Fábio.');
+  if (d.t === 'conf' && d.k) return { t: 'conf', n: d.n, k: d.k, c: d.c };
+  if (d.t === 'temp') {
+    if (!(d.e > Date.now())) throw new Error('Este código já acabou (' + acHora(d.e) + '). Pede um código novo ao Fábio.');
+    if (d.e - d.c > AC_MAX + 6e5) throw new Error('Este código não é válido.');
+    return { t: 'temp', n: d.n, p: d.p || [], e: d.e, c: d.c, dk: d.dk || null, kd: d.kd || {} };
+  }
+  throw new Error('Este código não é válido.');
+}
+// link aberto com a app já aberta (só muda o #): entra na mesma
+if (typeof window !== 'undefined') window.addEventListener('hashchange', () => {
+  const hs = decodeURIComponent(location.hash || '');
+  if (!acTeste && /BD1D?\./.test(hs)) { history.replaceState(null, '', location.pathname + location.search); acEntrar(hs).catch(e => acBloquear(e.message)); }
+});
+function acHora(t) { return new Date(t).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+async function acCriarCodigo(o) {   // o: { n, t:'conf'|'temp', p:[...], e }
+  if (o.t === 'conf') return acAssinar({ t: 'conf', n: o.n, k: acesso.k, c: Date.now() });
+  const c = Date.now(), e = Math.min(o.e, c + AC_MAX), kd = {};
+  for (const dia of new Set([acDia(c), acDia((c + e) / 2), acDia(e)])) kd[dia] = acB64(await acChaveDia(acesso.k, dia));
+  const ld = await kvGet('listaDK');
+  return acAssinar({ t: 'temp', n: o.n, p: o.p, e, c, dk: ld ? [ld.id, ld.dk] : null, kd });
+}
+function acLink(cod) { return location.origin + location.pathname.replace(/[^/]*$/, '') + '#acesso=' + cod; }
+
+/* ---- estado deste telemóvel ---- */
+function acValido(a) { a = a || acesso; return !!a && (a.t !== 'temp' || Date.now() < a.e); }
+function acPode(p) { if (!acValido()) return false; return acesso.t !== 'temp' || acesso.p.includes(p); }
+async function acApagarDados(soLista) { for (const k of (soLista ? AC_LISTA : AC_DADOS)) { try { await kvDel(k); } catch (e) { } } }
+async function acSair(msg) {
+  await acApagarDados(); try { await kvDel('acesso'); } catch (e) { }
+  acesso = null; try { sessionStorage.removeItem('posOk'); } catch (e) { }
+  acBloquear(msg || '');
+}
+// arranque: lê o código do link (#acesso=...), confirma o acesso guardado; devolve true se pode continuar
+async function acIniciar() {
+  if (acTeste) { acesso = acTeste; return true; }
+  const hs = decodeURIComponent(location.hash || '');
+  if (/BD1D?\./.test(hs)) {
+    history.replaceState(null, '', location.pathname + location.search);   // tira o código da barra de endereço
+    try { await acEntrar(hs, true); return false; } catch (e) { acBloquear(e.message); return false; }
+  }
+  try { acesso = await kvGet('acesso'); } catch (e) { acesso = null; }
+  if (!acesso) { await acApagarDados(true); acBloquear(''); return false; }
+  if (!acValido()) { await acSair('O teu acesso terminou em ' + acHora(acesso.e) + '. Pede um código novo ao Fábio.'); return false; }
+  if (acesso.t === 'temp') {   // fecha sozinho à hora marcada
+    setInterval(() => { if (acesso && !acValido()) acSair('O teu acesso terminou. Pede um código novo ao Fábio.'); }, 20000);
+    document.addEventListener('visibilitychange', () => { if (acesso && !acValido()) acSair('O teu acesso terminou. Pede um código novo ao Fábio.'); });
+  }
+  return true;
+}
+async function acEntrar(txt, recarregar) {
+  const novo = await acLerCodigo(txt);
+  const ant = await kvGet('acesso');
+  // quem muda de acesso (ou entra pela 1.ª vez) começa com a lista limpa
+  if (novo.t === 'temp' || (ant && (ant.t !== novo.t || ant.k !== novo.k))) await acApagarDados();
+  else if (!ant) await acApagarDados(true);
+  await kvSet('acesso', novo); acesso = novo;
+  try { sessionStorage.removeItem('posOk'); } catch (e) { }
+  if (recarregar !== false) location.reload();
+  return novo;
+}
+function acDescricao(a) {
+  a = a || acesso; if (!a) return 'Sem acesso';
+  if (a.t === 'dono') return '👑 Dono (' + (a.n || 'Fábio') + ')';
+  if (a.t === 'conf') return '🤝 Confiança: ' + (a.n || '') + ' (acesso total, sem prazo)';
+  return '⏱ Temporário: ' + (a.n || '') + ' — até ' + acHora(a.e) + '<br><small>Pode usar: ' + (AC_PERMS.filter(p => a.p.includes(p[0])).map(p => p[1]).join(', ') || 'nada') + '</small>';
+}
+
+/* ---- ecrã de entrada (bloqueio) ---- */
+function acBloquear(msg) {
+  let el = document.getElementById('ac-bloq');
+  if (!el) {
+    const st = document.createElement('style');
+    st.textContent = '#ac-bloq{position:fixed;inset:0;z-index:200;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;font-family:Arial,sans-serif;text-align:center;overflow:auto}' +
+      '#ac-bloq img{height:64px;margin-bottom:14px}#ac-bloq h2{color:#FEC400;margin:0 0 8px;font-size:22px}#ac-bloq p{margin:6px 0;max-width:420px;line-height:1.4}' +
+      '#ac-bloq textarea{width:100%;max-width:420px;height:90px;font-size:15px;border-radius:10px;border:0;padding:10px;margin:12px 0 8px;box-sizing:border-box}' +
+      '#ac-bloq button{width:100%;max-width:420px;background:#FEC400;color:#000;font-weight:bold;font-size:18px;border:0;border-radius:10px;padding:14px;cursor:pointer}' +
+      '#ac-bloq .er{background:#c62828;color:#fff;border-radius:10px;padding:10px 12px;font-weight:bold;max-width:420px}#ac-bloq small{color:#bbb}';
+    document.head.appendChild(st);
+    el = document.createElement('div'); el.id = 'ac-bloq';
+    el.innerHTML = '<img src="logo.png" alt="Bom Dia São Jorge"><h2>🔒 Precisa de código de acesso</h2>' +
+      '<p>Esta app é só para a equipa da Bom Dia. Pede um código ao Fábio.</p><p class="er" id="ac-msg" hidden></p>' +
+      '<p><small>Toca no link que recebeste, ou cola aqui a mensagem toda:</small></p>' +
+      '<textarea id="ac-cod" placeholder="Cola aqui o código" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>' +
+      '<button id="ac-ok">Entrar</button>';
+    document.body.appendChild(el);
+    el.querySelector('#ac-ok').onclick = async () => {
+      const m = el.querySelector('#ac-msg');
+      try { await acEntrar(el.querySelector('#ac-cod').value); } catch (e) { m.textContent = e.message; m.hidden = false; }
+    };
+  }
+  const m = el.querySelector('#ac-msg'); m.textContent = msg || ''; m.hidden = !msg;
+  el.style.display = 'flex';
+}
+
+/* ---- lista trancada ---- */
+// descarrega a lista; devolve { igual:true } se não mudou, ou { txt, id, pub }
+async function acObterLista(url, igualA) {
+  if (acTeste && acTeste.plano) {   // testes: lista sem chave
+    const r = await fetch('artigos.csv', { cache: 'no-cache' }); if (!r.ok) throw new Error('HTTP ' + r.status);
+    const txt = decodificarCSV(await r.arrayBuffer()); return { txt, id: hashTexto(txt), pub: null };
+  }
+  if (!acValido()) throw new Error('sem acesso');
+  const r = await fetch(window.__listaUrlTeste || url, { cache: 'no-cache' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  let f; try { f = await r.json(); } catch (e) { throw new Error('ficheiro inválido'); }
+  if (!f || f.v !== 1 || !f.c) throw new Error('ficheiro inválido');
+  if (igualA && f.id === igualA) return { igual: true, id: f.id };
+  let dk = null;
+  if (acesso.k) dk = await acDecifra(acUnB64(acesso.k), f.wk).catch(() => null);
+  else if (acesso.dk && acesso.dk[0] === f.id) dk = acUnB64(acesso.dk[1]);
+  else if (acesso.kd && acesso.kd[f.data] && f.wd) dk = await acDecifra(acUnB64(acesso.kd[f.data]), f.wd).catch(() => null);
+  if (!dk) throw new Error(acesso.t === 'temp' ? 'o teu código não abre esta lista nova; continua a usar a que tens' : 'a chave deste telemóvel não abre a lista (foi mudada?). Pede um código novo ao Fábio');
+  const p = JSON.parse(acDec.decode(await acGzip(await acDecifra(dk, f), true)));
+  // código do POS: vem dentro da lista (só quem tem acesso o vê)
+  if (p.pos) {
+    await kvSet('posPin', p.pos);
+    const nv = await kvGet('posPinNovo'); if (nv && nv.h === p.pos.h) await kvDel('posPinNovo');
+  }
+  if (acesso.t !== 'temp') await kvSet('listaDK', { id: f.id, dk: acB64(dk) });
+  return { txt: p.csv, id: f.id, pub: f.pub || null };
+}
+// só o dono: tranca uma lista (texto CSV) e devolve o ficheiro artigos.enc (texto JSON)
+async function acTrancar(csv) {
+  if (!acesso || acesso.t !== 'dono') throw new Error('só o dono publica a lista');
+  const pos = await kvGet('posPinNovo') || await kvGet('posPin') || null;
+  const pub = Date.now(), dia = acDia(pub), id = acB64(acRand(9)), dk = acRand(32);
+  const corpo = await acCifra(dk, await acGzip(acEnc.encode(JSON.stringify({ csv, pos, pub }))));
+  const f = { v: 1, id, data: dia, pub, wk: await acCifra(acUnB64(acesso.k), dk), wd: await acCifra(await acChaveDia(acesso.k, dia), dk), iv: corpo.iv, c: corpo.c };
+  await kvSet('listaDK', { id, dk: acB64(dk) });
+  return { texto: JSON.stringify(f), id, pub };
+}
+// só o dono: publica artigos.enc no ramo «lista» do GitHub (um único commit, sem histórico), com o token guardado neste telemóvel
+async function acPublicarGitHub(texto, token) {
+  const api = (u, m, b) => fetch('https://api.github.com/repos/' + AC_REPO + u, { method: m || 'GET', headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' }, body: b ? JSON.stringify(b) : undefined })
+    .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) { const e = new Error((j && j.message) || ('HTTP ' + r.status)); e.status = r.status; throw e; } return j; });
+  const blob = await api('/git/blobs', 'POST', { content: acB64s(acEnc.encode(texto)), encoding: 'base64' });
+  const tree = await api('/git/trees', 'POST', { tree: [{ path: 'artigos.enc', mode: '100644', type: 'blob', sha: blob.sha }] });
+  const cm = await api('/git/commits', 'POST', { message: 'Lista de artigos (trancada) ' + new Date().toLocaleString('pt-PT'), tree: tree.sha, parents: [] });
+  try { await api('/git/refs/heads/' + AC_RAMO, 'PATCH', { sha: cm.sha, force: true }); }
+  catch (e) { if (e.status === 404 || e.status === 422) await api('/git/refs', 'POST', { ref: 'refs/heads/' + AC_RAMO, sha: cm.sha }); else throw e; }
+}

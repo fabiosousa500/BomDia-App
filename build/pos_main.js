@@ -31,22 +31,45 @@ async function kvKeysPV() {
 function infoArtigos() { $('#hd-info').textContent = artigos.length ? nUn.toLocaleString('pt-PT') + ' artigos' : 'sem artigos carregados'; }
 function hashTexto(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + '-' + s.length; }
 async function atualizarLista() {
-  if (typeof LISTA_URL === 'undefined' || !LISTA_URL) return false;
-  try {
-    const r = await fetch(LISTA_URL, { cache: 'no-cache' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const txt = decodificarCSV(await r.arrayBuffer()), h = hashTexto(txt);
-    if (artigos.length && h === (await kvGet('listaHash'))) return true;
-    const novos = construirArtigos(parseCSV(txt));
+  if (typeof LISTA_URL === 'undefined' || !LISTA_URL || !acValido()) return false;
+  try {   // lista trancada (acesso.js): atualiza mesmo com o POS bloqueado pelo código
+    const L = await acObterLista(LISTA_URL, artigos.length ? await kvGet('listaId') : null);
+    if (L.igual) return true;
+    const novos = construirArtigos(parseCSV(L.txt));
     if (!novos.length) throw new Error('lista vazia');
     artigos = novos; indexar();
-    await kvSet('artigos', artigos); await kvSet('artigosData', Date.now()); await kvSet('listaHash', h);
+    await kvSet('artigos', artigos); await kvSet('artigosData', Date.now()); await kvSet('listaId', L.id); await kvSet('listaMudou', Date.now()); await kvSet('listaPub', L.pub);
     infoArtigos(); toast('✔ Lista atualizada: ' + nUn.toLocaleString('pt-PT') + ' artigos');
     return true;
   } catch (e) {
     if (!artigos.length) toast('Não consegui carregar a lista (' + e.message + '). Liga-te à internet e recarrega.', 6000);
     return false;
   }
+}
+
+/* ---- código do POS: pedido sempre que se abre o POS (só o Fábio sabe) ---- */
+let posBloq = true;
+function posPedirCodigo() {
+  return new Promise(res => {
+    const el = document.createElement('div'); el.id = 'pos-pin';
+    el.innerHTML = '<div class="box"><img src="logo.png" alt=""><h2>🔒 POS de emergência</h2><p>Escreve o código do POS.</p>' +
+      '<input type="password" id="pin-in" inputmode="numeric" autocomplete="off" maxlength="8"><p class="er" id="pin-er" hidden></p><button id="pin-ok">Entrar</button></div>';
+    document.body.appendChild(el);
+    const inp = el.querySelector('#pin-in'), er = el.querySelector('#pin-er'); let erros = 0, espera = 0;
+    const msg = t => { er.textContent = t; er.hidden = !t; };
+    const tentar = async () => {
+      if (Date.now() < espera) { msg('Muitas tentativas. Espera ' + Math.ceil((espera - Date.now()) / 1000) + ' segundos.'); return; }
+      let r = await acPinCerto(inp.value.trim());
+      if (r === null) { msg('A procurar o código na lista…'); await atualizarLista(); r = await acPinCerto(inp.value.trim()); }
+      if (r === null) { msg('Este telemóvel ainda não recebeu o código do POS. Liga-te à internet e tenta outra vez.'); return; }
+      if (!r) { erros++; inp.value = ''; if (erros >= 5) { espera = Date.now() + 30000; erros = 0; } msg('Código errado.'); inp.focus(); return; }
+      try { sessionStorage.setItem('posOk', '1'); } catch (e) { }
+      el.remove(); posBloq = false; res();
+    };
+    el.querySelector('#pin-ok').onclick = tentar;
+    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); tentar(); } };
+    setTimeout(() => inp.focus(), 50);
+  });
 }
 
 /* ---- estado da venda ---- */
@@ -449,6 +472,7 @@ function irPara(t) {
 }
 document.querySelector('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b) irPara(b.dataset.t); });
 document.addEventListener('keydown', e => {
+  if (posBloq) return;
   const modal = document.querySelector('.modal.on');
   if (e.key === 'Escape' && $('#pq').classList.contains('on')) { fecharPesquisa(); return; }
   if (modal && modal.id === 'recibo' && e.key === 'Enter' && document.activeElement.tagName !== 'BUTTON') { fecharRecibo(); return; }
@@ -460,6 +484,8 @@ window.addEventListener('beforeunload', e => { if (venda.lin.length) { e.prevent
 
 /* ---- arranque ---- */
 (async function init() {
+  if (!await acIniciar()) return;   // sem código de acesso: ecrã de entrada (acesso.js)
+  if (!acPode('pos')) { acBloquear('O teu código não dá acesso ao POS de emergência.'); return; }
   janelaUnica('bomdia-pos');
   $('#vd-dia').value = dataStr(Date.now());
   try {
@@ -474,6 +500,10 @@ window.addEventListener('beforeunload', e => { if (venda.lin.length) { e.prevent
   $('#pag').value = venda.pag; $('#doc').value = venda.doc; $('#rec').value = venda.rec; $('#cartao').value = venda.cartao; $('#obs').value = venda.obs;
   render(); focoCod(); pastaInit();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => { });
-  if (!artigos.length) { $('#loading').style.display = 'flex'; await atualizarLista(); $('#loading').style.display = 'none'; infoArtigos(); }
-  else atualizarLista();
+  let ok = false; try { ok = sessionStorage.getItem('posOk') === '1'; } catch (e) { }
+  if (acTeste && !acTeste.pinPos) ok = true;
+  const lista = atualizarLista();   // atualiza a lista já, mesmo antes do código
+  if (!ok) await posPedirCodigo(); else posBloq = false;
+  focoCod();
+  if (!artigos.length) { $('#loading').style.display = 'flex'; await lista; $('#loading').style.display = 'none'; infoArtigos(); }
 })();
