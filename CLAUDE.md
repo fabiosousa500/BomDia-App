@@ -74,6 +74,10 @@ Decidido com o Fábio (dezembro 2026). Ecrã novo «Compras» na app.
 - Tirar das compras o artigo «VALOR DE DEPOSITO» (taxa Volta).
 - Mostrar sempre, em abas, os artigos que ficam de fora (mais baratos no outro fornecedor, sem vendas na loja).
 
+**Stock (regra do Fábio)**
+- Olhar sempre para o **stock total** (Vales + Cais). Há transferências por fazer no ERP: uma loja pode ficar negativa porque vendeu mercadoria que veio da outra.
+- Mostrar o stock de cada loja **tal como está no ERP**, com os negativos (não os passar a 0). Artigo com stock total ≤ 0 conta como sem stock (ex.: 1 no Vales e −1 no Cais = nenhum).
+
 **Fornecedores**
 - Analisar só artigos comprados no último ano. Vários fornecedores vendem o mesmo artigo: escolher o mais barato (com encargos), com troca manual.
 - **Semanais** (2 neste momento): encomenda **separada por loja**, entregam em cada loja.
