@@ -561,9 +561,12 @@ function resolver(lido, usar, src) {
 }
 
 /* ---------- GS1-128: validade, lote e unidades da caixa ---------- */
-const VERSAO = 'v45', VERSAO_DATA = '12/12/2026 19:30';
+const VERSAO = 'v46', VERSAO_DATA = '12/12/2026 20:30';
 // Novidades de cada versão em relação à anterior (a mais recente primeiro). Acrescenta aqui a cada versão nova.
 const NOVIDADES = [
+  { v: 'v46', data: '12/12/2026 20:30', itens: [
+    'Folhas de preços: novo formato Lista (o normal), no estilo das etiquetas: cabeçalho preto com o logo, nomes em maiúsculas, preço no bloco amarelo e preço por kg/litro em letra pequena. 13 artigos por mica.',
+    'Em cada folha escolhes o formato: Lista ou Etiquetas de prateleira (15 por mica).' ] },
   { v: 'v45', data: '12/12/2026 19:30', itens: [
     'Folhas de preços: cada mica leva agora 15 etiquetas iguais às da prateleira (3 × 5), com o logo, o preço no amarelo, o preço por kg/litro em letra pequena e a Volta.',
     'Na folha podes escrever o conteúdo de cada artigo (ex.: 700 gr = 0,7 kg) para sair o preço por kg ou por litro. Fica guardado também para as etiquetas de prateleira.' ] },
@@ -943,7 +946,7 @@ const AJUDA = {
   fat: ['Faturas', [['Nova fatura', 'Dá um nome, escolhe o armazém e o ficheiro do fornecedor (Excel, PDF ou CSV).'], ['Pica o que chegou', '📷 Picar cada artigo e confirma a quantidade recebida.'], ['Termina', '✅ Terminar e ver relatório: vês as diferenças e geras o ficheiro .plt.']]],
   etq: ['Etiquetas', [['Junta artigos', 'Lê os códigos, pesquisa por nome, ou junta todos os artigos de uma guia.'], ['Confirma cada etiqueta', 'Verifica a descrição, o preço e o conteúdo (litros/kg). Podes corrigir à mão.'], ['Imprime', 'Gera o PDF e imprime em A4 a 100% (tamanho real).']]],
   cmp: ['Compras', [['Carrega os dados', 'Tira as 3 consultas no ERP (estão aqui, em «Como tirar os ficheiros») e carrega os ficheiros CSV. Ficam só neste aparelho.'], ['Escolhe fornecedor e loja', 'Confirma as datas de entrega e toca em «Calcular sugestão».'], ['Revê a lista', 'Muda as quantidades que quiseres. 📌 Fixa o fornecedor de um artigo se souberes melhor do que a app.']]],
-  fol: ['Folhas de preços', [['Cria uma folha por arca', 'Ex.: «Arca 1 · Carne». Pica os artigos pela ordem em que estão na arca.'], ['Imprime', 'A4 ao alto, a 100 %. Corta pela linha tracejada (20 cm) e mete na mica. Cada mica leva 15 etiquetas iguais às da prateleira (3 × 5).'], ['Quando os preços mudam', 'A app diz quais folhas reimprimir e o que mudou. Imprimes só essas.']]],
+  fol: ['Folhas de preços', [['Cria uma folha por arca', 'Ex.: «Arca 1 · Carne». Pica os artigos pela ordem em que estão na arca.'], ['Imprime', 'A4 ao alto, a 100 %. Corta pela linha tracejada (20 cm) e mete na mica. Formato Lista (13 artigos por mica) ou Etiquetas de prateleira (15 por mica).'], ['Quando os preços mudam', 'A app diz quais folhas reimprimir e o que mudou. Imprimes só essas.']]],
   art: ['Mais', [['Lista de artigos', 'Atualiza-se sozinha quando abres a app com internet.'], ['POS de emergência', 'Para vender quando o POS normal falha. Funciona sem internet.'], ['Versão', 'Em baixo vês a versão da app e as novidades.']]]
 };
 function mostrarAjuda(t) {
