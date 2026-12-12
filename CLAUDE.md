@@ -16,6 +16,15 @@ App web (PWA) da loja **Bom Dia São Jorge** (Calheta, São Jorge, Açores), pub
 - `Codigo_Envio.gs` — Apps Script do envio por email (em pausa).
 - `testes/` — testes Playwright (`testes/correr.sh`). Usam o `artigos.csv` da raiz.
 
+## Design (uniforme em tudo: app, etiquetas, folhas, cartazes, Excel)
+Pedido do Fábio: ter atenção ao design e manter **o mesmo estilo em tudo o que se faz**. Seguir sempre as etiquetas de prateleira (`etqDesenhar`) e a app:
+- Cores: **amarelo `#FEC400`**, **preto `#000`/`#1b1b1b`** e branco. Cinzento `#666` só para notas. Vermelho `#c62828` só para avisos (não como cor de marca). Nada de azuis ou outras cores novas.
+- Logo da Bom Dia (`logo.png` / `icon-192.png`) sempre presente.
+- Letra **Arial bold**; nomes dos artigos em MAIÚSCULAS como nas etiquetas.
+- Preço em **bloco amarelo de cantos redondos**, número grande e «€» pequeno; preço por kg/litro (obrigatório) em letra pequena por baixo do nome.
+- Sem «€/kg» no preço grande; o preço por kg vai em letra pequena.
+- Antes de inventar um layout novo, reutilizar o que já existe (etiquetas, cabeçalho preto da app com logo e amarelo).
+
 ## Regras de negócio (decididas com o Fábio — não mudar sem perguntar)
 - Armazéns: **1 = Bom Dia Vales**, **3 = Bom Dia Cais**.
 - Ficheiro `.plt` (importação no ERP): uma linha por leitura `codigo|armazem|||quantidade` com CRLF, ponto decimal.
