@@ -108,6 +108,12 @@
     body.rec-aberto #recibo .box{border:0;max-width:none;box-shadow:none}
     body.rec-aberto #recibo .nao-imprimir{display:none}
   }
+  #pos-pin{position:fixed;inset:0;z-index:150;background:#000;display:flex;align-items:center;justify-content:center;padding:20px;font-family:Arial,sans-serif}
+  #pos-pin .box{text-align:center;color:#fff;width:100%;max-width:340px}
+  #pos-pin img{height:60px}#pos-pin h2{color:#FEC400;margin:10px 0 6px}
+  #pos-pin input{width:100%;font-size:30px;text-align:center;letter-spacing:8px;padding:12px;border-radius:10px;border:3px solid #FEC400;margin:10px 0;box-sizing:border-box}
+  #pos-pin button{width:100%;background:#FEC400;color:#000;font-weight:bold;font-size:20px;border:0;border-radius:10px;padding:14px;cursor:pointer}
+  #pos-pin .er{background:#c62828;border-radius:8px;padding:8px;font-weight:bold}
 </style>
 </head>
 <body>
@@ -198,6 +204,7 @@
 <div class="loading" id="loading">A carregar artigos...</div>
 
 <script src="config.js"></script>
+<script src="acesso.js"></script>
 <script>
 'use strict';
 /*__SHARED__*/
