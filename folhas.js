@@ -5,7 +5,7 @@
    primeiros 20 cm (corta-se pela linha e mete-se numa mica cortada a 20 cm).
    Guarda os preços da última impressão: avisa quais folhas reimprimir.
    ==================================================================== */
-const FOL = { N: 14, ALT: 200 };   // artigos por mica; altura útil (mm)
+const FOL = { N: ET.C * 5, ALT: 200 };   // 3 × 5 etiquetas de prateleira por mica; altura útil (mm)
 let fols = [], folCarregado = false, folMontado = false, folAtual = null;
 
 const folSalvar = () => kvSet('folhas', fols);
@@ -18,9 +18,14 @@ async function folCarregar() {
 
 /* ---------- preço atual de uma linha ---------- */
 function folArt(it) { return lookup(it.cod); }
-function folKg(a) { return !!(a && (a.rg || (/\s(kg|kgs)\.?$/i.test(a.desc) && !/\d\s*(kg|kgs)\.?$/i.test(a.desc)))); }
 function folPreco(it) { const a = folArt(it); return a ? numPT(a.preco) : null; }
-function folNome(it) { const a = folArt(it); return it.n || (a ? a.desc : it.cod); }
+function folNome(it) { const a = folArt(it); return it.n || (a ? (etqOver[a.cod || a.bar] || {}).desc || a.desc : it.cod); }
+function folEtq(it) {
+  const a = folArt(it); if (!a) return null; const e = etqNova(a, ''); if (it.n) e.desc = it.n;
+  // vendido ao kg: no amarelo sai só «€»; o preço por kg vai em letra pequena (como nos outros artigos)
+  if (e.bal) { e.bal = false; e.cv = 1; e.cu = 'kg'; e.conf = true; e.amb = false; e.alKg = true; }
+  return e;
+}
 
 /* ---------- o que mudou desde a última impressão ---------- */
 function folMud(f) {
@@ -33,56 +38,21 @@ function folMud(f) {
 const folSig = f => f.itens.map(it => it.cod + '=' + (it.n || '')).join('|') + '#' + f.nome;
 const folPendentes = () => fols.filter(f => f.itens.length && folMud(f).pend);
 
-/* ---------- desenho de uma mica (A4 ao alto, 300 dpi; só os primeiros 20 cm) ---------- */
+/* ---------- desenho de uma mica (A4 ao alto, 300 dpi): 3 × 5 etiquetas de prateleira nos primeiros 20 cm ---------- */
 function folDesenhar(ctx, f, itens, pag, npag, s) {
   const X = mm => mm * s, W = 210;
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, X(210), X(297));
-  // cabeçalho
-  ctx.fillStyle = '#0b4f9c'; const hx = 6, hy = 5, hw = W - 12, hh = 14, r = X(2);
-  ctx.beginPath(); ctx.moveTo(X(hx) + r, X(hy)); ctx.arcTo(X(hx + hw), X(hy), X(hx + hw), X(hy + hh), r); ctx.arcTo(X(hx + hw), X(hy + hh), X(hx), X(hy + hh), r);
-  ctx.arcTo(X(hx), X(hy + hh), X(hx), X(hy), r); ctx.arcTo(X(hx), X(hy), X(hx + hw), X(hy), r); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle';
-  const dir = (npag > 1 ? '(' + pag + '/' + npag + ')  ' : '') + 'Preços com IVA';
-  ctx.font = X(3.6) + 'px Arial, Helvetica, sans-serif'; const dw = ctx.measureText(dir).width;
-  ctx.textAlign = 'right'; ctx.fillText(dir, X(hx + hw - 4), X(hy + hh / 2));
-  let fs = 8; ctx.textAlign = 'left';
-  do { ctx.font = 'bold ' + X(fs) + 'px Arial, Helvetica, sans-serif'; fs -= 0.25; } while (fs > 4 && ctx.measureText(f.nome.toUpperCase()).width > X(hw - 8) - dw - X(4));
-  ctx.fillText(f.nome.toUpperCase(), X(hx + 4), X(hy + hh / 2 + 0.3));
-  // linhas
-  const y0 = 22, rh = 12;
-  itens.forEach((it, i) => {
-    const a = folArt(it), y = y0 + i * rh, ym = y + rh / 2;
-    const p = a ? numPT(a.preco) : null, kg = folKg(a);
-    // preço
-    ctx.textAlign = 'right'; ctx.fillStyle = '#000';
-    const un = kg ? '€/kg' : '€';
-    ctx.font = 'bold ' + X(3.8) + 'px Arial, Helvetica, sans-serif'; const uw = ctx.measureText(un).width;
-    ctx.fillText(un, X(W - 6), X(ym + 1.2));
-    ctx.font = '900 ' + X(8.5) + 'px Arial, Helvetica, sans-serif';
-    const pt = p == null ? '—' : p.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    ctx.fillText(pt, X(W - 6.6) - uw, X(ym + 0.4)); const pw = ctx.measureText(pt).width + uw + X(1);
-    // nome (encolhe até caber; se não couber, parte em 2 linhas)
-    ctx.textAlign = 'left'; const max = X(W - 6 - 6 - 4) - pw, nome = folNome(it);
-    let f2 = 5.2; ctx.font = 'bold ' + X(f2) + 'px Arial, Helvetica, sans-serif';
-    while (f2 > 4 && ctx.measureText(nome).width > max) { f2 -= 0.2; ctx.font = 'bold ' + X(f2) + 'px Arial, Helvetica, sans-serif'; }
-    if (ctx.measureText(nome).width <= max) ctx.fillText(nome, X(6), X(ym + 0.3));
-    else {
-      const pal = nome.split(' '); let l1 = '';
-      while (pal.length && ctx.measureText((l1 + ' ' + pal[0]).trim()).width <= max) l1 = (l1 + ' ' + pal.shift()).trim();
-      let l2 = pal.join(' '); while (l2 && ctx.measureText(l2).width > max) l2 = l2.slice(0, -2) + '…';
-      ctx.fillText(l1, X(6), X(ym - 2.4)); ctx.fillText(l2, X(6), X(ym + 2.9));
-    }
-    ctx.strokeStyle = '#bbb'; ctx.lineWidth = X(0.3); ctx.beginPath(); ctx.moveTo(X(6), X(y + rh)); ctx.lineTo(X(W - 6), X(y + rh)); ctx.stroke();
-  });
-  ctx.textAlign = 'right'; ctx.fillStyle = '#666'; ctx.font = X(2.8) + 'px Arial, Helvetica, sans-serif';
-  ctx.fillText('Bom Dia · ' + f.nome + ' · preços de ' + folHoje(), X(W - 6), X(195));
+  itens.forEach((it, k) => { const e = folEtq(it); if (e) etqDesenhar(ctx, X(ET.MX + (k % ET.C) * ET.W), X(ET.MY + Math.floor(k / ET.C) * ET.H), e, s, true); });
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'right'; ctx.fillStyle = '#888'; ctx.font = X(2.8) + 'px Arial, Helvetica, sans-serif';
+  ctx.fillText(f.nome + (npag > 1 ? ' · mica ' + pag + '/' + npag : '') + ' · preços de ' + folHoje(), X(W - ET.MX), X(ET.MY + 5 * ET.H + 5));
   // linha de corte aos 20 cm
   ctx.strokeStyle = '#888'; ctx.lineWidth = X(0.35); ctx.setLineDash([X(2), X(1.5)]);
   ctx.beginPath(); ctx.moveTo(0, X(FOL.ALT)); ctx.lineTo(X(W), X(FOL.ALT)); ctx.stroke(); ctx.setLineDash([]);
-  ctx.textAlign = 'left'; ctx.fillStyle = '#888'; ctx.font = X(3) + 'px Arial, Helvetica, sans-serif';
+  ctx.textAlign = 'left'; ctx.font = X(3) + 'px Arial, Helvetica, sans-serif';
   ctx.fillText('✂ cortar por aqui (fica com 20 cm para a mica)', X(6), X(FOL.ALT + 4));
 }
 async function folGerarPdf(lista) {
+  await etqCarregarImgs();
   const s = ETQ_PXMM, cv = document.createElement('canvas'); cv.width = Math.round(210 * s); cv.height = Math.round(297 * s);
   const ctx = cv.getContext('2d'), pags = [];
   for (const f of lista) {
@@ -124,7 +94,9 @@ function folMontar() {
   $('#fol').addEventListener('keydown', e => { if (e.target.id === 'fol-in' && e.key === 'Enter') { e.preventDefault(); folPesquisa(e.target.value); } });
 }
 async function folAbrir() {
-  folMontar(); await folCarregar(); await etqCarregarImgs(); folRender();
+  folMontar(); await folCarregar(); await etqCarregarImgs();
+  if (!etqCarregado) { etqCarregado = true; try { etqs = (await kvGet('etqLista')) || []; etqOver = (await kvGet('etqOver')) || {}; } catch (e) { } }
+  folRender();
 }
 function folEstado(f) {
   const m = folMud(f);
@@ -143,7 +115,7 @@ function folRender() {
     folAtual = null;
     const pend = folPendentes();
     $('#fol').innerHTML =
-      '<div class="card" style="margin-top:0"><div class="row" style="align-items:center"><div style="flex:3"><div class="big">📋 Folhas de preços</div><div class="muted">Para as arcas: A4 ao alto cortada a 20 cm · até ' + FOL.N + ' artigos por mica</div></div><button class="sec" data-a="voltar" style="flex:1">← Etiquetas</button></div></div>' +
+      '<div class="card" style="margin-top:0"><div class="row" style="align-items:center"><div style="flex:3"><div class="big">📋 Folhas de preços</div><div class="muted">Etiquetas de prateleira, ' + FOL.N + ' por mica (A4 ao alto cortada a 20 cm)</div></div><button class="sec" data-a="voltar" style="flex:1">← Etiquetas</button></div></div>' +
       (pend.length ? '<div class="card"><b>⚠ ' + pend.length + ' folha(s) para reimprimir</b><div class="muted">' + pend.map(x => esc(x.nome)).join(' · ') + '</div><button class="pri" data-a="imp-pend" style="width:100%;margin-top:8px;font-size:18px;padding:14px">🖨 Imprimir só estas</button></div>' : '') +
       '<div id="fol-saida"></div>' +
       fols.map(x => '<div class="card"><div class="row" style="align-items:center"><div style="flex:3"><b>' + esc(x.nome) + '</b> <span class="muted">· ' + x.itens.length + ' artigos · ' + Math.max(1, Math.ceil(x.itens.length / FOL.N)) + ' mica(s)</span><div>' + folEstado(x) + '</div></div><button class="pri" data-a="abrir" data-id="' + x.id + '" style="flex:1">Abrir</button></div></div>').join('') +
@@ -151,7 +123,9 @@ function folRender() {
       '<button class="pri" data-a="nova" style="width:100%;margin-top:10px">＋ Nova folha</button>';
     return;
   }
-  const preco = it => { const p = folPreco(it), a = folArt(it); return p == null ? '<span class="bad">não está na lista</span>' : esc(eur(p)) + (folKg(a) ? '/kg' : ''); };
+  const preco = it => { const e = folEtq(it); if (!e) return '<span class="bad">não está na lista</span>'; const u = e.cu === 'kg' ? 'kg' : 'litro', pp = etqPPU(e); return esc(eur(etqPreco(e))) + (pp ? ' · ' + esc(etqF2(pp)) + ' €/' + u : ''); };
+  const cont = it => { const e = folEtq(it); if (!e) return ''; if (e.alKg) return '<div class="muted">Vendido ao kg: sai «€» no preço e o preço por kg em letra pequena.</div>'; return '<div class="row" style="gap:6px;margin-top:4px;align-items:center"><span class="muted" style="flex:0 0 auto">Conteúdo</span><input type="text" class="fol-cv" data-i="' + it_i(it) + '" inputmode="decimal" value="' + (e.cv > 0 ? String(e.cv).replace('.', ',') : '') + '" placeholder="ex.: 0,7" style="flex:1;min-width:60px"><select class="fol-cu" data-i="' + it_i(it) + '" style="flex:1"><option value="kg"' + (e.cu === 'kg' ? ' selected' : '') + '>kg</option><option value="L"' + (e.cu !== 'kg' ? ' selected' : '') + '>litros</option></select></div>' + (!(e.cv > 0) ? '<div class="warn" style="margin:4px 0 0">Sem preço por kg/litro: escreve o conteúdo (ex.: 700 gr = 0,7 kg).</div>' : !e.conf ? '<div class="muted">Conteúdo tirado da descrição: confirma.</div>' : ''); };
+  const it_i = it => f.itens.indexOf(it);
   const m = folMud(f), mud = new Set(m.precos.map(x => x.n));
   $('#fol').innerHTML =
     '<div class="card" style="margin-top:0"><div class="row" style="align-items:center"><div style="flex:3"><label style="margin-top:0">Nome da folha (sai no cabeçalho)</label><input type="text" id="fol-nome" value="' + esc(f.nome) + '"></div><button class="sec" data-a="lista" style="flex:1">← Folhas</button></div>' +
@@ -159,7 +133,7 @@ function folRender() {
     '<label>Acrescentar artigo (pela ordem da arca)</label><div class="row"><input type="search" id="fol-in" placeholder="Código ou nome (Enter)" autocomplete="off" style="flex:3"><button class="pri" data-a="cam" style="flex:1" title="Ler código com a câmara">📷</button></div><div id="fol-res"></div></div>' +
     '<div id="fol-itens">' + f.itens.map((it, i) =>
       (i % FOL.N === 0 ? '<div class="muted" style="margin:10px 2px 2px"><b>Mica ' + (i / FOL.N + 1) + '</b></div>' : '') +
-      '<div class="item" data-i="' + i + '"><div class="t" style="flex:3"><input type="text" class="fol-n" data-i="' + i + '" value="' + esc(folNome(it)) + '" title="Nome na folha (podes encurtar)"><span class="muted">' + esc(it.cod) + ' · ' + preco(it) + (mud.has(folNome(it)) ? ' <b style="color:#c00">mudou</b>' : '') + '</span></div>' +
+      '<div class="item" data-i="' + i + '"><div class="t" style="flex:3"><input type="text" class="fol-n" data-i="' + i + '" value="' + esc(folNome(it)) + '" title="Nome na folha (podes encurtar)"><span class="muted">' + esc(it.cod) + ' · ' + preco(it) + (mud.has(folNome(it)) ? ' <b style="color:#c00">mudou</b>' : '') + '</span>' + cont(it) + '</div>' +
       '<div class="row" style="flex:0 0 auto;gap:4px"><button class="sec" data-a="sobe" data-i="' + i + '" title="Subir">▲</button><button class="sec" data-a="desce" data-i="' + i + '" title="Descer">▼</button><button class="red" data-a="tira" data-i="' + i + '" title="Tirar">✕</button></div></div>').join('') + '</div>' +
     (!f.itens.length ? '<div class="vazio"><div class="e">🧊</div><b>Folha vazia.</b><br>Pica ou pesquisa os artigos desta arca, pela ordem em que estão (da esquerda para a direita).</div>' : '') +
     '<div class="card"><div class="row"><button class="pri" data-a="imp" style="font-size:18px;padding:14px">🖨 Imprimir esta folha</button><button class="red" data-a="apagar">Apagar folha</button></div><div id="fol-saida"></div></div>';
@@ -208,6 +182,12 @@ async function folClique(ev) {
 async function folMudou(ev) {
   const t = ev.target, f = fols.find(x => x.id === folAtual); if (!f) return;
   if (t.id === 'fol-nome') { const v = t.value.trim(); if (v) { f.nome = v; await folSalvar(); folRender(); } return; }
+  if (t.classList.contains('fol-cv') || t.classList.contains('fol-cu')) {
+    const it = f.itens[+t.dataset.i], a = it && folArt(it); if (!a) return;
+    const row = t.closest('.row'), cv = numPT(row.querySelector('.fol-cv').value), cu = row.querySelector('.fol-cu').value, k = a.cod || a.bar;
+    const ov = etqOver[k] = etqOver[k] || {}; if (cv > 0) { ov.cv = cv; ov.cu = cu; } else { delete ov.cv; delete ov.cu; }
+    await etqSalvarOv(); folRender(); return;
+  }
   if (t.classList.contains('fol-n')) {
     const it = f.itens[+t.dataset.i]; if (!it) return; const a = folArt(it), v = t.value.trim();
     it.n = v && (!a || v !== a.desc) ? v : ''; await folSalvar(); folRender();
