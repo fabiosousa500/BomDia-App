@@ -101,6 +101,7 @@ function acValido(a) { a = a || acesso; return !!a && (a.t !== 'temp' || Date.no
 function acPode(p) { if (!acValido()) return false; return acesso.t !== 'temp' || acesso.p.includes(p); }
 async function acApagarDados(soLista) { for (const k of (soLista ? AC_LISTA : AC_DADOS)) { try { await kvDel(k); } catch (e) { } } }
 async function acSair(msg) {
+  try { if (acesso && acesso.t === 'temp') localStorage.setItem('acUltimo', JSON.stringify({ n: acesso.n, p: acesso.p, e: acesso.e })); } catch (e) { }
   await acApagarDados(); try { await kvDel('acesso'); } catch (e) { }
   acesso = null; try { sessionStorage.removeItem('posOk'); } catch (e) { }
   acBloquear(msg || '');
@@ -117,7 +118,8 @@ async function acIniciar() {
   if (!acesso) { await acApagarDados(true); acBloquear(''); return false; }
   if (!acValido()) { await acSair('O teu acesso terminou em ' + acHora(acesso.e) + '. Pede um código novo ao Fábio.'); return false; }
   if (acesso.t === 'temp') {   // fecha sozinho à hora marcada
-    setInterval(() => { if (acesso && !acValido()) acSair('O teu acesso terminou. Pede um código novo ao Fábio.'); }, 20000);
+    setInterval(() => { if (acesso && !acValido()) acSair('O teu acesso terminou. Pede um código novo ao Fábio.'); else acAvisoFim(); }, 20000);
+    setTimeout(acAvisoFim, 1500);
     document.addEventListener('visibilitychange', () => { if (acesso && !acValido()) acSair('O teu acesso terminou. Pede um código novo ao Fábio.'); });
   }
   return true;
@@ -145,10 +147,13 @@ function acBloquear(msg) {
   let el = document.getElementById('ac-bloq');
   if (!el) {
     const st = document.createElement('style');
-    st.textContent = '#ac-bloq{position:fixed;inset:0;z-index:200;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;font-family:Arial,sans-serif;text-align:center;overflow:auto}' +
+    st.textContent = '#ac-bloq{position:fixed;inset:0;z-index:200;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:safe center;padding:24px;font-family:Arial,sans-serif;text-align:center;overflow:auto}' +
       '#ac-bloq img{height:64px;margin-bottom:14px}#ac-bloq h2{color:#FEC400;margin:0 0 8px;font-size:22px}#ac-bloq p{margin:6px 0;max-width:420px;line-height:1.4}' +
       '#ac-bloq textarea{width:100%;max-width:420px;height:90px;font-size:15px;border-radius:10px;border:0;padding:10px;margin:12px 0 8px;box-sizing:border-box}' +
       '#ac-bloq button{width:100%;max-width:420px;background:#FEC400;color:#000;font-weight:bold;font-size:18px;border:0;border-radius:10px;padding:14px;cursor:pointer}' +
+      '#ac-bloq button.wa{background:#1b1b1b;color:#FEC400;border:2px solid #FEC400;margin-top:12px;font-size:16px}' +
+      '#ac-bloq input[type=text]{width:100%;max-width:420px;font-size:16px;border-radius:10px;border:0;padding:10px;box-sizing:border-box}' +
+      '#ac-form{width:100%;max-width:420px;text-align:left}#ac-ps label{display:flex;gap:10px;align-items:center;margin:6px 0;font-size:15px;color:#fff}#ac-bloq>*{flex-shrink:0}#ac-ps input{width:20px;height:20px}' +
       '#ac-bloq .er{background:#c62828;color:#fff;border-radius:10px;padding:10px 12px;font-weight:bold;max-width:420px}#ac-bloq small{color:#bbb}';
     document.head.appendChild(st);
     el = document.createElement('div'); el.id = 'ac-bloq';
@@ -156,8 +161,26 @@ function acBloquear(msg) {
       '<p>Esta app é só para a equipa da Bom Dia. Pede um código ao Fábio.</p><p class="er" id="ac-msg" hidden></p>' +
       '<p><small>Toca no link que recebeste, ou cola aqui a mensagem toda:</small></p>' +
       '<textarea id="ac-cod" placeholder="Cola aqui o código" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>' +
-      '<button id="ac-ok">Entrar</button>';
+      '<button id="ac-ok">Entrar</button>' +
+      '<button id="ac-pedir" class="wa">📱 Pedir acesso ao Fábio por WhatsApp</button>' +
+      '<div id="ac-form" hidden><p><small>O teu nome</small></p><input type="text" id="ac-nome" autocomplete="off" placeholder="ex.: João">' +
+      '<p><small>Preciso de</small></p><div id="ac-ps">' + AC_PERMS.map(p => '<label><input type="checkbox" value="' + p[0] + '">' + p[1] + '</label>').join('') + '</div>' +
+      '<p><small>Quando / quanto tempo (opcional)</small></p><input type="text" id="ac-nota" autocomplete="off" placeholder="ex.: hoje à tarde, para o inventário">' +
+      '<button id="ac-env" class="wa">Abrir o WhatsApp</button></div>';
     document.body.appendChild(el);
+    el.querySelector('#ac-pedir').onclick = () => {
+      const f = el.querySelector('#ac-form'); f.hidden = !f.hidden;
+      let u = null; try { u = JSON.parse(localStorage.getItem('acUltimo') || 'null'); } catch (e) { }
+      if (u) { el.querySelector('#ac-nome').value = el.querySelector('#ac-nome').value || u.n || ''; el.querySelectorAll('#ac-ps input').forEach(i => { if (u.p && u.p.includes(i.value)) i.checked = true; }); }
+      if (!f.hidden) el.querySelector('#ac-nome').focus();
+    };
+    el.querySelector('#ac-env').onclick = () => {
+      const n = el.querySelector('#ac-nome').value.trim(), m = el.querySelector('#ac-msg');
+      if (!n) { m.textContent = 'Escreve o teu nome.'; m.hidden = false; return; }
+      const p = [...el.querySelectorAll('#ac-ps input:checked')].map(i => i.value);
+      let u = null; try { u = JSON.parse(localStorage.getItem('acUltimo') || 'null'); } catch (e) { }
+      acPedirWhatsApp({ n, p, nota: el.querySelector('#ac-nota').value.trim(), acabou: u && u.n === n ? u.e : null });
+    };
     el.querySelector('#ac-ok').onclick = async () => {
       const m = el.querySelector('#ac-msg');
       try { await acEntrar(el.querySelector('#ac-cod').value); } catch (e) { m.textContent = e.message; m.hidden = false; }
@@ -165,6 +188,29 @@ function acBloquear(msg) {
   }
   const m = el.querySelector('#ac-msg'); m.textContent = msg || ''; m.hidden = !msg;
   el.style.display = 'flex';
+}
+
+/* ---- pedir acesso ou mais tempo por WhatsApp (sem número: a pessoa escolhe o contacto do Fábio) ---- */
+function acPedirWhatsApp(o) {
+  const ps = AC_PERMS.filter(p => (o.p || []).includes(p[0])).map(p => p[1]);
+  let t = 'Olá Fábio! Sou ' + o.n + '. ';
+  if (o.acabou) t += 'O meu acesso à app Bom Dia ' + (o.acabou > Date.now() ? 'acaba' : 'acabou') + ' às ' + acHora(o.acabou) + '. Podes dar-me mais tempo?';
+  else t += 'Preciso de acesso à app Bom Dia.';
+  if (ps.length) t += '\nPara: ' + ps.join(', ') + '.';
+  if (o.nota) t += '\n' + o.nota;
+  t += '\nObrigado!';
+  window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank');
+  return t;
+}
+// acesso temporário: aviso nos últimos 30 minutos, com botão para pedir mais tempo
+function acAvisoFim() {
+  if (!acesso || acesso.t !== 'temp' || acesso.e - Date.now() > 30 * 6e4 || document.getElementById('ac-fim')) return;
+  const d = document.createElement('div'); d.id = 'ac-fim';
+  d.style.cssText = 'position:fixed;left:10px;right:10px;top:64px;z-index:120;background:#1b1b1b;color:#fff;border:2px solid #FEC400;border-radius:12px;padding:10px 12px;font:bold 15px Arial,sans-serif;display:flex;gap:8px;align-items:center;box-shadow:0 4px 14px #0005';
+  d.innerHTML = '<span style="flex:1">⏱ O teu acesso acaba às ' + acHora(acesso.e) + '.</span><button id="ac-fim-p" style="background:#FEC400;color:#000;border:0;border-radius:8px;padding:8px 10px;font-weight:bold">Pedir mais tempo</button><button id="ac-fim-x" style="background:none;color:#fff;border:0;font-size:18px">✕</button>';
+  document.body.appendChild(d);
+  d.querySelector('#ac-fim-p').onclick = () => acPedirWhatsApp({ n: acesso.n, p: acesso.p, acabou: acesso.e });
+  d.querySelector('#ac-fim-x').onclick = () => { d.style.display = 'none'; };
 }
 
 /* ---- lista trancada ---- */

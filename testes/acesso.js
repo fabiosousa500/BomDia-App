@@ -26,7 +26,7 @@ const csv = (n, p) => ['Código de barras;Código artigo;Descrição;Preço 1;Ba
   const b = await chromium.launch(); const er = [];
   const ctx = async () => {
     const c = await b.newContext({ viewport: { width: 390, height: 844 } });
-    await c.addInitScript(pub => { window.__acessoTeste = null; window.__acPubTeste = pub; window.__listaUrlTeste = '/teste.enc'; }, PUB);
+    await c.addInitScript(pub => { window.__acessoTeste = null; window.__acPubTeste = pub; window.__listaUrlTeste = '/teste.enc'; window.open = u => { window.__aberto = u; }; }, PUB);
     const p = await c.newPage(); p.on('pageerror', e => er.push(e.message)); return p;
   };
   const bloq = p => p.evaluate(() => { const e = document.getElementById('ac-bloq'); return !!e && e.style.display !== 'none'; });
@@ -36,6 +36,9 @@ const csv = (n, p) => ['Código de barras;Código artigo;Descrição;Preço 1;Ba
   ok(await bloq(d), 'sem código: a app mostra o ecrã de entrada');
   await d.fill('#ac-cod', 'olá isto não é um código'); await d.click('#ac-ok'); await d.waitForTimeout(200);
   ok(/Não encontrei/.test(await d.textContent('#ac-msg')), 'texto sem código: explica o erro');
+  await d.click('#ac-pedir'); await d.fill('#ac-nome', 'João'); await d.check('#ac-ps input[value=inv]'); await d.fill('#ac-nota', 'hoje à tarde'); await d.click('#ac-env');
+  const wa = await d.evaluate(() => decodeURIComponent((window.__aberto || '').replace('https://wa.me/?text=', '')));
+  ok(/^Olá Fábio! Sou João\. Preciso de acesso/.test(wa) && /Contagem/.test(wa) && /hoje à tarde/.test(wa), 'pedir acesso: abre o WhatsApp com a mensagem pronta');
 
   // 2. dono entra pelo link; publica a lista (com código do POS 4321)
   await d.goto(B + '#acesso=' + DONO); await d.waitForTimeout(1500);
@@ -69,11 +72,17 @@ const csv = (n, p) => ['Código de barras;Código artigo;Descrição;Preço 1;Ba
   // código alterado à mão (mais permissões) é recusado
   const mal = TEMP.split('.'); const pl = JSON.parse(Buffer.from(mal[1], 'base64url')); pl.p = ['inv', 'cmp']; mal[1] = b64u(Buffer.from(JSON.stringify(pl)));
   ok(await t.evaluate(async c => { try { await acLerCodigo(c); return false; } catch (e) { return /não é válido/.test(e.message); } }, mal.join('.')), 'código alterado à mão é recusado');
+  // última meia hora: aviso com «Pedir mais tempo»
+  await t.evaluate(async () => { acesso.e = Date.now() + 10 * 6e4; acAvisoFim(); });
+  ok(await t.isVisible('#ac-fim'), 'última meia hora: aparece o aviso');
+  await t.click('#ac-fim-p'); ok(/Podes dar-me mais tempo/.test(await t.evaluate(() => decodeURIComponent(window.__aberto))), 'pedir mais tempo: mensagem pronta');
   // o prazo acaba: bloqueia e apaga a lista
   await t.evaluate(async () => { const a = await kvGet('acesso'); a.e = Date.now() - 1000; await kvSet('acesso', a); });
   await t.reload(); await t.waitForTimeout(800);
   ok(await bloq(t) && /terminou/.test(await t.textContent('#ac-msg')), 'prazo acabado: ecrã de entrada com aviso');
   ok(await t.evaluate(async () => !(await kvGet('artigos')) && !(await kvGet('acesso'))), 'prazo acabado: a lista é apagada do telemóvel');
+  await t.click('#ac-pedir'); ok(await t.inputValue('#ac-nome') === 'Ajuda', 'depois de acabar: o pedido já vem com o nome');
+  await t.click('#ac-env'); ok(/acabou às/.test(await t.evaluate(() => decodeURIComponent(window.__aberto))), 'depois de acabar: pede mais tempo');
 
   // 5. confiança: tudo; POS pede o código
   const c = await ctx(); await c.goto(B + '#acesso=' + CONF); await c.waitForTimeout(1800);

@@ -244,6 +244,7 @@
         <button class="sec" id="ac-tok-g">Guardar token</button>
       </details>
     </div>
+    <button class="sec" id="ac-mais" style="width:100%;margin-top:6px" hidden>📱 Pedir mais tempo ao Fábio</button>
     <button class="red" id="ac-sair" style="width:100%;margin-top:10px">Sair deste telemóvel</button>
   </div>
   <div class="card">
@@ -582,9 +583,12 @@ function resolver(lido, usar, src) {
 }
 
 /* ---------- GS1-128: validade, lote e unidades da caixa ---------- */
-const VERSAO = 'v48', VERSAO_DATA = '13/12/2026 00:30';
+const VERSAO = 'v49', VERSAO_DATA = '13/12/2026 12:00';
 // Novidades de cada versão em relação à anterior (a mais recente primeiro). Acrescenta aqui a cada versão nova.
 const NOVIDADES = [
+  { v: 'v49', data: '13/12/2026 12:00', itens: [
+    'Pedir acesso por WhatsApp: no ecrã de entrada há um botão para pedir acesso ao Fábio. A pessoa escreve o nome e o que precisa, e o WhatsApp abre com a mensagem pronta (escolhe o contacto do Fábio; o número não está na app).',
+    'Acesso temporário: na última meia hora aparece um aviso com o botão «Pedir mais tempo». Também em Mais → Acesso.' ] },
   { v: 'v48', data: '13/12/2026 00:30', itens: [
     'Segurança: a app passa a precisar de um código de acesso. Cada pessoa entra pelo link que o Fábio lhe envia.',
     'A lista de artigos (preços e stock) é publicada trancada: quem não tem acesso não a consegue ler.',
@@ -1430,7 +1434,9 @@ function acAplicar() {
   $('#ac-dono').hidden = !dono; $('#ar-manual').hidden = !dono;
   $('#ac-info').innerHTML = acDescricao();
   $('#ac-sair').hidden = !acesso || !!acTeste;
+  $('#ac-mais').hidden = !acesso || acesso.t !== 'temp';
 }
+$('#ac-mais').addEventListener('click', () => acPedirWhatsApp({ n: acesso.n, p: acesso.p, acabou: acesso.e }));
 async function acPublicarUI(csv) {
   $('#loading').style.display = 'flex'; $('#loading').textContent = 'A trancar a lista...';
   try {
