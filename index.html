@@ -583,9 +583,11 @@ function resolver(lido, usar, src) {
 }
 
 /* ---------- GS1-128: validade, lote e unidades da caixa ---------- */
-const VERSAO = 'v49', VERSAO_DATA = '13/12/2026 12:00';
+const VERSAO = 'v50', VERSAO_DATA = '14/12/2026 12:00';
 // Novidades de cada versão em relação à anterior (a mais recente primeiro). Acrescenta aqui a cada versão nova.
 const NOVIDADES = [
+  { v: 'v50', data: '14/12/2026 12:00', itens: [
+    'Folhas de preços: quando o código de um artigo é igual ao código de barras de outro (acontece no ERP), a folha mostra o artigo certo e, ao escrever esse número, pergunta qual dos dois queres.' ] },
   { v: 'v49', data: '13/12/2026 12:00', itens: [
     'Pedir acesso por WhatsApp: no ecrã de entrada há um botão para pedir acesso ao Fábio. A pessoa escreve o nome e o que precisa, e o WhatsApp abre com a mensagem pronta (escolhe o contacto do Fábio; o número não está na app).',
     'Acesso temporário: na última meia hora aparece um aviso com o botão «Pedir mais tempo». Também em Mais → Acesso.' ] },

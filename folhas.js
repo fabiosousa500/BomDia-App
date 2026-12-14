@@ -21,7 +21,8 @@ async function folCarregar() {
 }
 
 /* ---------- preço atual de uma linha ---------- */
-function folArt(it) { return lookup(it.cod); }
+// a folha guarda o código do artigo: procura primeiro pelo código (há códigos de barras no ERP iguais ao código de outro artigo)
+function folArt(it) { const i = idxCod.get(it.cod); return i != null ? artigos[i] : lookup(it.cod); }
 function folPreco(it) { const a = folArt(it); return a ? numPT(a.preco) : null; }
 function folNome(it) { const a = folArt(it); return it.n || (a ? (etqOver[a.cod || a.bar] || {}).desc || a.desc : it.cod); }
 function folEtq(it) {
@@ -183,10 +184,15 @@ function folRender() {
 }
 function folPesquisa(txt) {
   const t = limpar(txt); if (!t) return;
-  const a = lookup(t) || lookup(converter(t));
-  if (a) { folJuntar(a); return; }
-  const res = pesquisarNome(t, 'contem', 30); folPesquisa._r = res;
-  $('#fol-res').innerHTML = res.length ? res.map((r, i) => '<div class="item click" data-a="res" data-i="' + i + '"><div class="t"><b>' + esc(r.desc) + '</b><span class="muted">' + esc([r.cod, r.bar].filter(Boolean).join(' · ')) + '</span></div><div class="q" style="font-size:16px">' + esc(fmtPreco(r.preco)) + '</div></div>').join('') : '<div class="bad">Não encontrado: ' + esc(t) + '</div>';
+  const ib = idxBar.get(t), ic = idxCod.get(t);
+  // o mesmo número é código de barras de um artigo e código de outro: deixa escolher
+  const res = ib != null && ic != null && ib !== ic ? [artigos[ic], artigos[ib]] : null;
+  if (!res) {
+    const a = lookup(t) || lookup(converter(t));
+    if (a) { folJuntar(a); return; }
+  }
+  const r2 = res || pesquisarNome(t, 'contem', 30); folPesquisa._r = r2;
+  $('#fol-res').innerHTML = (res ? '<div class="muted">Este número serve para dois artigos. Escolhe:</div>' : '') + (r2.length ? r2.map((r, i) => '<div class="item click" data-a="res" data-i="' + i + '"><div class="t"><b>' + esc(r.desc) + '</b><span class="muted">' + esc([r.cod, r.bar].filter(Boolean).join(' · ')) + '</span></div><div class="q" style="font-size:16px">' + esc(fmtPreco(r.preco)) + '</div></div>').join('') : '<div class="bad">Não encontrado: ' + esc(t) + '</div>');
 }
 async function folJuntar(a) {
   const f = fols.find(x => x.id === folAtual); if (!f) return;
