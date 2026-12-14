@@ -56,6 +56,12 @@ await p.fill('.fol-cv[data-i="0"]','0,7');await p.press('.fol-cv[data-i="0"]','T
 ok(await p.evaluate(c=>{const e=folEtq({cod:c});return e.cv===0.7&&e.cu==='kg'&&etqOver[c].cv===0.7;},cods[5]),'conteúdo escrito na folha fica guardado (0,7 kg)');
 ok(/€\/kg/.test(await p.textContent('#fol-itens')),'mostra o preço por kg na lista');
 ok(await p.evaluate(()=>{const a=artigos.find(x=>x.rg&&x.cod&&lookup(x.cod)===x&&numPT(x.preco)>0);if(!a)return true;const e=folEtq({cod:a.cod});return !e.bal&&e.cv===1&&e.cu==='kg'&&Math.abs(etqPPU(e)-numPT(a.preco))<1e-9;}),'vendido ao kg: sem «€/kg» no preço, preço por kg em letra pequena');
+// número que é código de barras de um artigo e código de outro (acontece no ERP)
+const dup=await p.evaluate(()=>{for(const [k,i] of idxBar){const j=idxCod.get(k);if(j!=null&&j!==i)return {k,cod:artigos[j].cod,desc:artigos[j].desc};}return null;});
+if(dup){ok(await p.evaluate(d=>folArt({cod:d.cod}).desc===d.desc,dup),'folha mostra o artigo do código, não o do código de barras igual');
+await p.fill('#fol-in',dup.k);await p.press('#fol-in','Enter');await p.waitForTimeout(150);
+ok(/serve para dois artigos/.test(await p.textContent('#fol-res'))&&(await p.$$('#fol-res [data-a=res]')).length===2,'número repetido: deixa escolher entre os dois');}
+else console.log('(sem números repetidos nesta lista: teste saltado)');
 // guarda no aparelho
 await p.reload();await p.waitForFunction(()=>typeof artigos!=='undefined'&&artigos.length>1000,null,{timeout:40000});
 await p.click('[data-t=etq]');await p.waitForTimeout(300);await p.click('#etq-fol button');await p.waitForTimeout(300);
