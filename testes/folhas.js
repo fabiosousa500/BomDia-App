@@ -56,6 +56,7 @@ await p.fill('.fol-cv[data-i="0"]','0,7');await p.press('.fol-cv[data-i="0"]','T
 ok(await p.evaluate(c=>{const e=folEtq({cod:c});return e.cv===0.7&&e.cu==='kg'&&etqOver[c].cv===0.7;},cods[5]),'conteúdo escrito na folha fica guardado (0,7 kg)');
 ok(/€\/kg/.test(await p.textContent('#fol-itens')),'mostra o preço por kg na lista');
 ok(await p.evaluate(()=>{const a=artigos.find(x=>x.rg&&x.cod&&lookup(x.cod)===x&&numPT(x.preco)>0);if(!a)return true;const e=folEtq({cod:a.cod});return !e.bal&&e.cv===1&&e.cu==='kg'&&Math.abs(etqPPU(e)-numPT(a.preco))<1e-9;}),'vendido ao kg: sem «€/kg» no preço, preço por kg em letra pequena');
+ok(await p.evaluate(()=>[29,26,14,13,40].map(n=>folPorMica({fmt:'lista',itens:Array(n)})).join()==='10,13,7,13,10'&&folPorMica({fmt:'etq',itens:Array(16)})===8),'reparte os artigos por igual pelas micas');
 // número que é código de barras de um artigo e código de outro (acontece no ERP)
 const dup=await p.evaluate(()=>{for(const [k,i] of idxBar){const j=idxCod.get(k);if(j!=null&&j!==i)return {k,cod:artigos[j].cod,desc:artigos[j].desc};}return null;});
 if(dup){ok(await p.evaluate(d=>folArt({cod:d.cod}).desc===d.desc,dup),'folha mostra o artigo do código, não o do código de barras igual');

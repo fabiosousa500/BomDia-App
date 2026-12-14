@@ -583,9 +583,11 @@ function resolver(lido, usar, src) {
 }
 
 /* ---------- GS1-128: validade, lote e unidades da caixa ---------- */
-const VERSAO = 'v50', VERSAO_DATA = '14/12/2026 12:00';
+const VERSAO = 'v51', VERSAO_DATA = '14/12/2026 15:00';
 // Novidades de cada versão em relação à anterior (a mais recente primeiro). Acrescenta aqui a cada versão nova.
 const NOVIDADES = [
+  { v: 'v51', data: '14/12/2026 15:00', itens: [
+    'Folhas de preços: os artigos repartem-se por igual pelas micas (29 artigos = 10 + 10 + 9, em vez de 13 + 13 + 3).' ] },
   { v: 'v50', data: '14/12/2026 12:00', itens: [
     'Folhas de preços: quando o código de um artigo é igual ao código de barras de outro (acontece no ERP), a folha mostra o artigo certo e, ao escrever esse número, pergunta qual dos dois queres.' ] },
   { v: 'v49', data: '13/12/2026 12:00', itens: [
