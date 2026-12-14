@@ -7,7 +7,9 @@
    ==================================================================== */
 const FOL = { ALT: 200 };   // altura útil da mica (mm)
 const folFmt = f => f.fmt === 'etq' ? 'etq' : 'lista';   // lista (13 por mica) ou etiquetas de prateleira (3 × 5)
-const folN = f => folFmt(f) === 'etq' ? ET.C * 5 : 13;
+const folN = f => folFmt(f) === 'etq' ? ET.C * 5 : 13;   // máximo por mica
+// artigos por mica: reparte por igual (29 artigos = 10 + 10 + 9, e não 13 + 13 + 3)
+const folPorMica = f => { const N = folN(f), n = Math.max(1, Math.ceil(f.itens.length / N)); return Math.max(1, Math.ceil(f.itens.length / n)); };
 const folImg = {};
 function folCarregarImgs() { return new Promise(res => { if (folImg.logo) return res(); const i = new Image(); i.onload = i.onerror = () => res(); i.src = 'logo.png'; folImg.logo = i; }); }
 let fols = [], folCarregado = false, folMontado = false, folAtual = null;
@@ -40,7 +42,7 @@ function folMud(f) {
   const lista = f.imp.sig !== folSig(f);
   return { nunca: false, precos, lista, falta: f.itens.filter(it => !folArt(it)).length, pend: precos.length > 0 || lista };
 }
-const folSig = f => f.itens.map(it => it.cod + '=' + (it.n || '')).join('|') + '#' + f.nome + '#' + folFmt(f);
+const folSig = f => f.itens.map(it => it.cod + '=' + (it.n || '')).join('|') + '#' + f.nome + '#' + folFmt(f) + (folPorMica(f) !== folN(f) ? '#' + folPorMica(f) : '');
 const folPendentes = () => fols.filter(f => f.itens.length && folMud(f).pend);
 
 /* ---------- lista: cabeçalho preto com o logo, nomes em maiúsculas, preço no bloco amarelo (estilo das etiquetas) ---------- */
@@ -99,7 +101,7 @@ async function folGerarPdf(lista) {
   const s = ETQ_PXMM, cv = document.createElement('canvas'); cv.width = Math.round(210 * s); cv.height = Math.round(297 * s);
   const ctx = cv.getContext('2d'), pags = [];
   for (const f of lista) {
-    const its = f.itens, N = folN(f), n = Math.max(1, Math.ceil(its.length / N));
+    const its = f.itens, N = folPorMica(f), n = Math.max(1, Math.ceil(its.length / N));
     for (let k = 0; k < n; k++) {
       folDesenhar(ctx, f, its.slice(k * N, (k + 1) * N), k + 1, n, s);
       const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.9));
@@ -176,7 +178,7 @@ function folRender() {
     '<div style="margin-top:6px">' + folEstado(f) + '</div>' +
     '<label>Acrescentar artigo (pela ordem da arca)</label><div class="row"><input type="search" id="fol-in" placeholder="Código ou nome (Enter)" autocomplete="off" style="flex:3"><button class="pri" data-a="cam" style="flex:1" title="Ler código com a câmara">📷</button></div><div id="fol-res"></div></div>' +
     '<div id="fol-itens">' + f.itens.map((it, i) =>
-      (i % folN(f) === 0 ? '<div class="muted" style="margin:10px 2px 2px"><b>Mica ' + (i / folN(f) + 1) + '</b></div>' : '') +
+      (i % folPorMica(f) === 0 ? '<div class="muted" style="margin:10px 2px 2px"><b>Mica ' + (i / folPorMica(f) + 1) + '</b></div>' : '') +
       '<div class="item" data-i="' + i + '"><div class="t" style="flex:3"><input type="text" class="fol-n" data-i="' + i + '" value="' + esc(folNome(it)) + '" title="Nome na folha (podes encurtar)"><span class="muted">' + esc(it.cod) + ' · ' + preco(it) + (mud.has(folNome(it)) ? ' <b style="color:#c00">mudou</b>' : '') + '</span>' + cont(it) + '</div>' +
       '<div class="row" style="flex:0 0 auto;gap:4px"><button class="sec" data-a="sobe" data-i="' + i + '" title="Subir">▲</button><button class="sec" data-a="desce" data-i="' + i + '" title="Descer">▼</button><button class="red" data-a="tira" data-i="' + i + '" title="Tirar">✕</button></div></div>').join('') + '</div>' +
     (!f.itens.length ? '<div class="vazio"><div class="e">🧊</div><b>Folha vazia.</b><br>Pica ou pesquisa os artigos desta arca, pela ordem em que estão (da esquerda para a direita).</div>' : '') +
