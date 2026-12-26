@@ -583,9 +583,11 @@ function resolver(lido, usar, src) {
 }
 
 /* ---------- GS1-128: validade, lote e unidades da caixa ---------- */
-const VERSAO = 'v51', VERSAO_DATA = '14/12/2026 15:00';
+const VERSAO = 'v52', VERSAO_DATA = '26/12/2026 12:00';
 // Novidades de cada versão em relação à anterior (a mais recente primeiro). Acrescenta aqui a cada versão nova.
 const NOVIDADES = [
+  { v: 'v52', data: '26/12/2026 12:00', itens: [
+    'Corrigido: a app voltou a funcionar sem internet (na v51 isso deixou de funcionar). Abre a app uma vez com internet para ficar corrigida.' ] },
   { v: 'v51', data: '14/12/2026 15:00', itens: [
     'Folhas de preços: os artigos repartem-se por igual pelas micas (29 artigos = 10 + 10 + 9, em vez de 13 + 13 + 3).' ] },
   { v: 'v50', data: '14/12/2026 12:00', itens: [

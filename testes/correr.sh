@@ -9,7 +9,9 @@ if [ ! -f ../artigos.csv ]; then
   cp "$SRC" ../artigos.csv && echo "artigos.csv copiado de $SRC"
 fi
 F=0
-for t in seg fatv lista ordem pltsep semdoc bal3 som vazio toastcam posseg posmob apagar compras folhas acesso; do
+# o service worker (app sem internet) nunca pode ir vazio
+if ! grep -q "const C = 'precos-inv-v" ../sw.js || ! grep -q "addEventListener('fetch'" ../sw.js; then echo "FALHA  sw.js vazio ou sem cache"; F=1; else echo "OK     sw.js"; fi
+for t in seg fatv lista ordem pltsep semdoc bal3 som vazio toastcam posseg posmob apagar compras folhas acesso offline; do
   if NODE_OPTIONS="--require ./shim_doc.js" node $t.js > /tmp/teste_$t.txt 2>&1; then echo "OK     $t"; else echo "FALHA  $t (ver /tmp/teste_$t.txt)"; F=1; fi
 done
 exit $F
