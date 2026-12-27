@@ -161,9 +161,13 @@ async function acAbrirRegisto(txt) {
   let d; try { d = JSON.parse(acDec.decode(acUnB64(m[1]))); } catch (e) { return mal; }
   const v = d && d.e && await acVerCadeia(d.ch);
   if (!v || d.e.de !== v.ultimo || !await acVer(v.key, m[2], m[1])) return mal;
+  const x = d.e, curto = v => typeof v === 'string' ? v.slice(0, 80) : null;
+  if (typeof x.id !== 'string' || !/^[A-Za-z0-9_-]{12}$/.test(x.id) || (x.t !== 'conf' && x.t !== 'temp')) return mal;
+  const ent = { id: x.id, n: curto(x.n) || '?', t: x.t, p: Array.isArray(x.p) ? x.p.filter(q => typeof q === 'string').slice(0, 10) : null,
+    e: typeof x.e === 'number' ? x.e : null, c: typeof x.c === 'number' ? x.c : Date.now(), de: x.de, dn: curto(x.dn) };   // nunca «r»: só o dono retira
   if (!acesso || acesso.t !== 'dono') return 'Este link é para o telemóvel do Fábio (registo dos acessos).';
-  const novo = await acJuntarRegisto(d.e);
-  return novo ? '✔ Acesso de ' + d.e.n + ' (dado por ' + (d.e.dn || '?') + ') juntado aos Acessos dados.' : 'Este acesso (' + d.e.n + ') já estava nos Acessos dados.';
+  const novo = await acJuntarRegisto(ent);
+  return novo ? '✔ Acesso de ' + ent.n + ' (dado por ' + (ent.dn || '?') + ') juntado aos Acessos dados.' : 'Este acesso (' + ent.n + ') já estava nos Acessos dados.';
 }
 // chave do registo dentro da lista: só quem tem a chave de dono a consegue fazer
 async function acChaveRegisto() { return new Uint8Array(await acS().digest('SHA-256', acEnc.encode('bomdia-registo:' + acesso.sk.d))); }
@@ -207,6 +211,7 @@ async function acIniciar() {
     try { await acEntrar(hs, true); return false; } catch (e) { acBloquear(e.message); return false; }
   }
   try { acesso = await kvGet('acesso'); } catch (e) { acesso = null; }
+  if (acesso && acesso.t === 'dono' && acesso.id !== 'dono') { acesso.id = 'dono'; await kvSet('acesso', acesso); }   // dono vindo da v52
   if (/BD2R\./.test(hs)) { history.replaceState(null, '', location.pathname + location.search); const msg = await acAbrirRegisto(hs); setTimeout(() => { if (typeof toast === 'function') toast(msg, 6000); else alert(msg); }, 800); }
   if (!acesso) { await acApagarDados(true); acBloquear(''); return false; }
   if (!acValido()) { await acSair('O teu acesso terminou em ' + acHora(acesso.e) + '. Pede um código novo ao Fábio.'); return false; }
@@ -329,13 +334,7 @@ async function acObterLista(url, igualA) {
   const p = JSON.parse(acDec.decode(await acGzip(await acDecifra(dk, f), true)));
   // acessos retirados pelo dono: este telemóvel sai se o seu acesso (ou quem lho deu) estiver na lista
   await kvSet('acRev', p.rev || []);
-  if (acesso.t === 'dono' && f.rg) {   // o registo dos acessos volta (ex.: telemóvel novo)
-    try {
-      const vem = JSON.parse(acDec.decode(await acGzip(await acDecifra(await acChaveRegisto(), f.rg), true))), g = (await kvGet('acReg')) || {};
-      for (const [k, x] of Object.entries(vem)) { if (!g[k]) g[k] = x; else if (x.r && !g[k].r) g[k].r = x.r; }
-      await kvSet('acReg', g);
-    } catch (e) { }
-  }
+  if (acesso.t === 'dono') await acJuntarPublicado(f, p);   // o registo dos acessos volta (ex.: telemóvel novo)
   if (acesso.t !== 'dono' && await acRevogado()) { await acSair('O teu acesso foi retirado. Fala com o Fábio.'); throw new Error('acesso retirado'); }
   // código do POS: vem dentro da lista (só quem tem acesso o vê)
   if (p.pos) {
@@ -345,11 +344,35 @@ async function acObterLista(url, igualA) {
   if (acesso.t !== 'temp') await kvSet('listaDK', { id: f.id, dk: acB64(dk) });
   return { txt: p.csv, id: f.id, pub: f.pub || null };
 }
+// só o dono: junta ao registo deste telemóvel o registo (rg) e os retirados (rev) de uma lista publicada
+async function acJuntarPublicado(f, p) {
+  const g = (await kvGet('acReg')) || {};
+  if (f.rg) {
+    try {
+      const vem = JSON.parse(acDec.decode(await acGzip(await acDecifra(await acChaveRegisto(), f.rg), true)));
+      for (const [k, x] of Object.entries(vem)) { if (!g[k]) g[k] = x; else if (x.r && !g[k].r) g[k].r = x.r; }
+    } catch (e) { }
+  }
+  for (const id of (p && p.rev) || []) { if (!g[id]) g[id] = { id, n: '?', c: 0, r: 1 }; else if (!g[id].r) g[id].r = Date.now(); }
+  await kvSet('acReg', g);
+}
+// só o dono, antes de trancar: lê a lista publicada para não perder o registo nem os retirados (ex.: outro telemóvel do dono)
+async function acLerPublicada() {
+  let r;
+  try { r = await fetch(window.__listaUrlTeste || LISTA_URL, { cache: 'no-cache' }); } catch (e) { r = null; }
+  if (r && r.status === 404) return;   // ainda não há lista publicada
+  try {
+    if (!r || !r.ok) throw 0;
+    const f = await r.json(), dk = await acDecifra(acUnB64(acesso.k), f.wk);
+    await acJuntarPublicado(f, JSON.parse(acDec.decode(await acGzip(await acDecifra(dk, f), true))));
+  } catch (e) { throw new Error('Não consegui ler a lista publicada (sem internet?). Tenta outra vez com internet, para não perder o registo dos acessos.'); }
+}
 // só o dono: números dos acessos retirados (seguem na lista)
 async function acRevDono() { const g = (await kvGet('acReg')) || {}; return Object.values(g).filter(x => x.r).map(x => x.id); }
 // só o dono: tranca uma lista (texto CSV) e devolve o ficheiro artigos.enc (texto JSON)
 async function acTrancar(csv) {
   if (!acesso || acesso.t !== 'dono') throw new Error('só o dono publica a lista');
+  await acLerPublicada();
   const pos = await kvGet('posPinNovo') || await kvGet('posPin') || null;
   const pub = Date.now(), dia = acDia(pub), id = acB64(acRand(9)), dk = acRand(32);
   const rev = await acRevDono();

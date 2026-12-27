@@ -5,6 +5,7 @@ let ENC = null;
 const srv = http.createServer((q, r) => {
   const u = q.url.split('?')[0];
   if (u === '/teste.enc') { if (!ENC) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'Content-Type': 'application/json' }); return r.end(ENC); }
+  if (u === '/erro.enc') { r.writeHead(500); return r.end(); }
   if (u === '/artigos.csv') { r.writeHead(404); return r.end(); }
   const f = path.join(root, u === '/' ? 'index.html' : u); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
   const t = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg' }[path.extname(f)] || 'text/plain';
@@ -144,6 +145,35 @@ const mexer = (cod, f) => { const pt = cod.split('.'); const pl = JSON.parse(Buf
   const XSS = await d2.evaluate(() => acCriarCodigo({ n: '<img src=x onerror=window.__xss=1>', t: 'conf' }));
   const xs = await entrar(XSS); await xs.evaluate(() => irPara('art')); await xs.waitForTimeout(300);
   ok(await xs.evaluate(() => !window.__xss && /&lt;img|<img/.test($('#ac-info').textContent)), 'nome com HTML aparece como texto (não corre)');
+  // ---- revisão final ----
+  // C1: dono que vem da v52 (acesso guardado sem id) continua a criar códigos válidos
+  await d2.evaluate(async () => { const a = await kvGet('acesso'); delete a.id; await kvSet('acesso', a); });
+  await d2.reload(); await d2.waitForTimeout(1200);
+  const VIND = await d2.evaluate(() => acCriarCodigo({ n: 'Ivo', t: 'conf' }));
+  r = await ler(d2, VIND);
+  ok(r.ok && r.a.de === 'dono' && await d2.evaluate(async id => ((await kvGet('acReg')) || {})[id].de === 'dono', r.a.id), 'dono vindo da v52 (sem id guardado): o código criado é válido e fica no registo com de==="dono"');
+  // I2: link de registo forjado com «r» não retira ninguém
+  const forj = await da.evaluate(async () => {
+    const e = { id: 'vitima123456', n: 'X', t: 'conf', c: Date.now(), de: acesso.id, dn: acesso.n, r: 1 };
+    const rp = acB64(acEnc.encode(JSON.stringify({ e, ch: acesso.ch.concat([acesso.me]) })));
+    const e2 = Object.assign({}, e, { id: '__proto__' }); delete e2.r;
+    const rp2 = acB64(acEnc.encode(JSON.stringify({ e: e2, ch: acesso.ch.concat([acesso.me]) })));
+    const k = await acImpPriv(acesso.sk);
+    return ['#registo=BD2R.' + rp + '.' + await acSig(k, rp), '#registo=BD2R.' + rp2 + '.' + await acSig(k, rp2)];
+  });
+  await d2.evaluate(async t => acAbrirRegisto(t), forj[0]);
+  ok(await d2.evaluate(async () => !(await acRevDono()).includes('vitima123456') && !(((await kvGet('acReg')) || {}).vitima123456 || {}).r), 'link de registo forjado com «retirado» não retira ninguém');
+  r = await d2.evaluate(async t => acAbrirRegisto(t), forj[1]);
+  ok(/não é válido/.test(r), 'link de registo com número estranho (__proto__): recusado');
+  // I1: publicar num telemóvel do dono que ainda não leu a lista não apaga o registo nem os retirados
+  ENC = await d2.evaluate(async c => (await acTrancar(c)).texto, csv(153, 2));
+  const d3 = await entrar(DONO);
+  await d3.evaluate(async () => { await kvDel('acReg'); });
+  ENC = await d3.evaluate(async c => (await acTrancar(c)).texto, csv(154, 2));
+  const d4 = await entrar(DONO);
+  ok(await d4.evaluate(async ids => { const g = (await kvGet('acReg')) || {}, rv = (await kvGet('acRev')) || []; return artigos.length === 154 && !!g[ids[2]] && !!g[ids[0]].r && rv.includes(ids[0]) && rv.includes(ids[1]); }, [anaId, danId, filId]), 'publicar sem ter lido a lista: o registo e os retirados mantêm-se');
+  r = await d4.evaluate(async c => { window.__listaUrlTeste = '/erro.enc'; try { await acTrancar(c); return 'publicou'; } catch (e) { return e.message; } finally { window.__listaUrlTeste = '/teste.enc'; } }, csv(5, 1));
+  ok(/não consegui ler a lista publicada/i.test(r), 'sem conseguir ler a lista publicada: não tranca (para não perder o registo)');
   //@@T5
   console.log(er); ok(!er.length, 'sem erros na página');
   await b.close(); srv.close(); process.exit(fl ? 1 : 0);
