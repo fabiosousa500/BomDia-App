@@ -77,7 +77,7 @@ const mexer = (cod, f) => { const pt = cod.split('.'); const pl = JSON.parse(Buf
   const da = await entrar(DANIEL);
   const EVA = await a.evaluate(() => acCriarCodigo({ n: 'Eva', t: 'conf' }));   // dado pela Ana antes de ser retirada
   const anaId = await a.evaluate(() => acesso.id);
-  await d.evaluate(async id => { await kvSet('acRevDono', [id]); }, anaId);
+  await d.evaluate(async id => { await acRetirar(id); }, anaId);
   ENC = await d.evaluate(async c => (await acTrancar(c)).texto, csv(151, 2));
   const atual = p => p.evaluate(async () => { try { await atualizarLista(true); } catch (e) { } }).catch(() => { });
   for (const p of [a, br, ca, da]) { await atual(p); await p.waitForTimeout(400); }
@@ -90,7 +90,31 @@ const mexer = (cod, f) => { const pt = cod.split('.'); const pl = JSON.parse(Buf
   ok(/foi retirado/.test(r) && await da.evaluate(() => acesso.n === 'Daniel'), 'telemóvel que já conhece os retirados recusa um código novo da Ana à entrada');
   ok(await a.evaluate(async id => ((await kvGet('acRev')) || []).includes(id), anaId), 'acRev fica guardado depois de sair');
   if (process.env.SO_T2) { console.log(er); ok(!er.length, 'sem erros na página'); await b.close(); srv.close(); process.exit(fl ? 1 : 0); }
-  //@@T3
+  // ---- Task 3: registo ----
+  const danId = await da.evaluate(() => acesso.id);
+  ok(await d.evaluate(async id => { const g = (await kvGet('acReg')) || {}; return !!g[id] && g[id].n === 'Daniel' && g[id].de === 'dono' && g[id].t === 'conf'; }, danId), 'dono dá acesso: aparece em acReg');
+  ok(await d.evaluate(async id => { const g = (await kvGet('acReg')) || {}; return !!g[id] && !!g[id].r; }, anaId), 'Ana retirada fica marcada no registo');
+  const FIL = await da.evaluate(() => acCriarCodigo({ n: 'Filipe', t: 'temp', p: ['inv'], e: Date.now() + 36e5 }));
+  const reg = await da.evaluate(() => acCriarCodigo.ultimoRegisto);
+  ok(/#registo=BD2R\./.test(reg || ''), 'Confiança: há link de registo para o Fábio');
+  const filId = (await ler(d, FIL)).a.id;
+  ok(await da.evaluate(async id => ((await kvGet('acDei')) || []).some(x => x.id === id && x.n === 'Filipe'), filId), 'Daniel guarda o Filipe em «Acessos que dei»');
+  const n0 = await d.evaluate(async () => Object.keys((await kvGet('acReg')) || {}).length);
+  await d.goto(reg); await d.waitForTimeout(1500);
+  ok(await d.evaluate(async id => { const g = (await kvGet('acReg')) || {}; return !!g[id] && g[id].dn === 'Daniel' && g[id].n === 'Filipe'; }, filId), 'o link de registo aberto no dono junta o Filipe com dn==="Daniel"');
+  ok(await d.evaluate(() => location.hash === ''), 'o link de registo sai da barra de endereço');
+  r = await d.evaluate(async t => acAbrirRegisto(t), reg);
+  ok(/já/.test(r) && await d.evaluate(async () => Object.keys((await kvGet('acReg')) || {}).length) === n0 + 1, 'o mesmo link aberto duas vezes não duplica');
+  r = await da.evaluate(async t => acAbrirRegisto(t), reg);
+  ok(/telemóvel do Fábio/.test(r) && await da.evaluate(async () => !(await kvGet('acReg'))), 'link de registo aberto num telemóvel de Confiança: «é para o telemóvel do Fábio», acReg não muda');
+  r = await d.evaluate(async t => acAbrirRegisto(t), reg.replace(/\.([A-Za-z0-9_-]+)$/, '.AAAA'));
+  ok(/não é válido/.test(r), 'link de registo alterado: recusado');
+  ENC = await d.evaluate(async c => (await acTrancar(c)).texto, csv(152, 2));
+  ok(!ENC.includes('Filipe') && !ENC.includes('Daniel'), 'o artigos.enc não deixa ler nomes do registo');
+  const d2 = await entrar(DONO);
+  ok(await d2.evaluate(async ids => { const g = (await kvGet('acReg')) || {}; return artigos.length === 152 && ids.every(i => g[i]) && !!g[ids[0]].r; }, [anaId, danId, filId]), 'dono num telemóvel novo recebe a lista e recupera acReg com o Filipe');
+  if (process.env.SO_T3) { console.log(er); ok(!er.length, 'sem erros na página'); await b.close(); srv.close(); process.exit(fl ? 1 : 0); }
+  //@@T4
   console.log(er); ok(!er.length, 'sem erros na página');
   await b.close(); srv.close(); process.exit(fl ? 1 : 0);
 })();
