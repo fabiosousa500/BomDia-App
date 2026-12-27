@@ -517,6 +517,37 @@ function codigoConhecido(raw) {
   return !!(bal ? (bal.ab || lookup(bal.art)) : (lookup(t) || lookup(converter(t))));
 }
 let camStream = null, camTimer = null;
+// Telemóveis com várias câmaras atrás (ex.: Samsung): o navegador pode abrir uma câmara sem lanterna, e alguns só mostram
+// a lanterna depois de a câmara arrancar. A câmara abre logo; a lanterna e a câmara principal procuram-se depois, sem atrasar a leitura.
+// A câmara escolhida fica lembrada neste telemóvel (kv «camId»); a procura faz-se só uma vez (kv «camVisto»).
+const camTemLanterna = s => { try { const t = s.getVideoTracks()[0]; return !!(t.getCapabilities && t.getCapabilities().torch); } catch (e) { return false; } };
+const camParar = s => { try { s.getTracks().forEach(t => t.stop()); } catch (e) { } };
+const camGum = v => navigator.mediaDevices.getUserMedia({ video: Object.assign({ width: { ideal: 1920 }, height: { ideal: 1080 } }, v), audio: false });
+const camEsperar = async (s, n) => { for (let i = 0; i < n && !camTemLanterna(s); i++) await new Promise(r => setTimeout(r, 250)); return camTemLanterna(s); };
+async function camAbrir() {
+  const guardada = await kvGet('camId').catch(() => null);
+  if (guardada) { try { return await camGum({ deviceId: { exact: guardada } }); } catch (e) { kvDel('camId').catch(() => { }); } }
+  return camGum({ facingMode: { ideal: 'environment' } });
+}
+// depois de abrir: devolve a câmara a usar (a mesma, ou a principal se esta não tiver lanterna); null se a leitura já acabou
+async function camProcurar(s, aberta) {
+  if (await camEsperar(s, 4)) return s;
+  if (!aberta() || await kvGet('camVisto').catch(() => true)) return s;
+  kvSet('camVisto', true).catch(() => { });
+  let devs = [], atual = '';
+  try { atual = s.getVideoTracks()[0].getSettings().deviceId || ''; } catch (e) { }
+  try { devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput' && d.deviceId && d.deviceId !== atual && /back|rear|traseira|environment/i.test(d.label)); } catch (e) { }
+  if (atual) kvSet('camId', atual).catch(() => { });
+  if (!devs.length || !aberta()) return s;
+  camParar(s);   // no Android só se pode ter uma câmara aberta de cada vez
+  for (const d of devs) {
+    if (!aberta()) return null;
+    let s2 = null; try { s2 = await camGum({ deviceId: { exact: d.deviceId } }); } catch (e) { }
+    if (s2 && await camEsperar(s2, 3)) { kvSet('camId', d.deviceId).catch(() => { }); return s2; }
+    if (s2) camParar(s2);
+  }
+  return aberta() ? camGum(atual ? { deviceId: { exact: atual } } : { facingMode: { ideal: 'environment' } }) : null;
+}
 function lerCodigo() {
   return new Promise(async resolve => {
     if (!('BarcodeDetector' in window)) { toast('Este navegador não lê códigos com a câmara. Escreve o código.', 4000); return resolve(null); }
@@ -531,24 +562,34 @@ function lerCodigo() {
     const sb = $('#cam-s'); sb.textContent = somLigado ? '🔊' : '🔇';
     sb.onclick = () => { somLigado = !somLigado; sb.textContent = somLigado ? '🔊' : '🔇'; kvSet('som', somLigado).catch(() => { }); if (somLigado) bip(true); };
     const tb = $('#cam-t'); tb.hidden = true; tb.style.background = '#fff'; let tOn = false;
-    try {
-      camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
-    } catch (e) { toast('Sem acesso à câmara: ' + e.message, 4000); return resolve(null); }
+    try { camStream = await camAbrir(); }
+    catch (e) { toast('Sem acesso à câmara: ' + e.message, 4000); return resolve(null); }
     v.srcObject = camStream; try { await v.play(); } catch (e) { }
     ov.classList.add('on'); document.body.classList.add('camon');
-    try {
-      const trk = camStream.getVideoTracks()[0];
-      const caps = trk.getCapabilities ? trk.getCapabilities() : {};
-      try { if ((caps.focusMode || []).includes('continuous')) await trk.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) { }
-      if (caps.torch) {
-        tb.hidden = false;
-        tb.onclick = async () => {
-          tOn = !tOn;
-          try { await trk.applyConstraints({ advanced: [{ torch: tOn }] }); tb.style.background = tOn ? '#ffd54a' : '#fff'; }
-          catch (e) { tOn = !tOn; toast('Este telemóvel não deixa ligar a lanterna aqui.', 3500); }
-        };
-      }
-    } catch (e) { }
+    const preparar = async st => {
+      try {
+        const trk = st.getVideoTracks()[0];
+        const caps = trk.getCapabilities ? trk.getCapabilities() : {};
+        try { if ((caps.focusMode || []).includes('continuous')) await trk.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) { }
+        if (camTemLanterna(st)) {
+          tb.hidden = false; tOn = false; tb.style.background = '#fff';
+          tb.onclick = async () => {
+            tOn = !tOn;
+            try { await trk.applyConstraints({ advanced: [{ torch: tOn }] }); tb.style.background = tOn ? '#ffd54a' : '#fff'; }
+            catch (e) { tOn = !tOn; toast('Este telemóvel não deixa ligar a lanterna aqui.', 3500); }
+          };
+        }
+      } catch (e) { }
+    };
+    await preparar(camStream);
+    if (!camTemLanterna(camStream)) {   // lanterna que aparece mais tarde, ou outra câmara atrás (só a 1.ª vez)
+      const esta = camStream, aberta = () => camStream === esta;
+      camProcurar(esta, aberta).then(async s2 => {
+        if (!s2 || !aberta()) { if (s2 && s2 !== esta) camParar(s2); return; }
+        if (s2 !== esta) { camStream = s2; v.srcObject = s2; try { await v.play(); } catch (e) { } }
+        await preparar(s2);
+      }).catch(() => { });
+    }
     let fm;
     try { const sup = await BarcodeDetector.getSupportedFormats(); fm = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'code_128', 'code_39', 'code_93', 'codabar', 'qr_code', 'data_matrix'].filter(f => sup.includes(f)); } catch (e) { }
     const det = fm && fm.length ? new BarcodeDetector({ formats: fm }) : new BarcodeDetector();
