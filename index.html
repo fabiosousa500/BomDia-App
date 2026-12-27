@@ -587,9 +587,13 @@ function resolver(lido, usar, src) {
 }
 
 /* ---------- GS1-128: validade, lote e unidades da caixa ---------- */
-const VERSAO = 'v52', VERSAO_DATA = '26/12/2026 12:00';
+const VERSAO = 'v53', VERSAO_DATA = '27/12/2026 12:00';
 // Novidades de cada versão em relação à anterior (a mais recente primeiro). Acrescenta aqui a cada versão nova.
 const NOVIDADES = [
+  { v: 'v53', data: '27/12/2026 12:00', itens: [
+    'Quem tem acesso de Confiança também pode dar acessos (temporários ou de Confiança), em Mais → Acesso. Ao dar um acesso, manda uma cópia ao Fábio por WhatsApp.',
+    'No telemóvel do Fábio: «Acessos dados» mostra quem tem acesso, quem o deu e até quando, com o botão «Retirar». Retirar uma pessoa também anula os acessos que ela deu. Conta depois de publicar a lista.',
+    'Os acessos de Confiança antigos continuam a funcionar; para darem acessos, pedem um código novo ao Fábio.' ] },
   { v: 'v52', data: '26/12/2026 12:00', itens: [
     'Corrigido: a app voltou a funcionar sem internet (na v51 isso deixou de funcionar). Abre a app uma vez com internet para ficar corrigida.' ] },
   { v: 'v51', data: '14/12/2026 15:00', itens: [

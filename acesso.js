@@ -5,6 +5,8 @@
        confiança → tudo, para sempre (tem a chave da lista)
        temporário→ só os ecrãs escolhidos, até à hora marcada (no máximo 1 dia); depois a lista é apagada do telemóvel
    - Os códigos são assinados pelo telemóvel do dono (ninguém os consegue alterar).
+   - v53: quem tem Confiança também dá acessos (códigos BD2 em cadeia até ao dono); registo dos acessos no dono;
+     só o dono retira acessos (os retirados seguem na lista e o telemóvel retirado sai da app).
    - O POS de emergência pede sempre o código do POS (só o Fábio sabe); a lista atualiza-se sem ele.
    Nada disto vai para nenhum servidor: tudo é feito no próprio telemóvel. */
 'use strict';
