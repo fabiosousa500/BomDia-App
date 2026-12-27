@@ -5,6 +5,8 @@
        confiança → tudo, para sempre (tem a chave da lista)
        temporário→ só os ecrãs escolhidos, até à hora marcada (no máximo 1 dia); depois a lista é apagada do telemóvel
    - Os códigos são assinados pelo telemóvel do dono (ninguém os consegue alterar).
+   - v53: quem tem Confiança também dá acessos (códigos BD2 em cadeia até ao dono); registo dos acessos no dono;
+     só o dono retira acessos (os retirados seguem na lista e o telemóvel retirado sai da app).
    - O POS de emergência pede sempre o código do POS (só o Fábio sabe); a lista atualiza-se sem ele.
    Nada disto vai para nenhum servidor: tudo é feito no próprio telemóvel. */
 'use strict';
@@ -60,7 +62,7 @@ async function acAssinar(dados) {
 }
 // lê um código (ou a mensagem inteira com o link) e devolve o acesso, ou lança um erro com a explicação
 async function acLerCodigo(txt) {
-  const m = String(txt || '').match(/BD1D?\.[A-Za-z0-9_\-]+(\.[A-Za-z0-9_\-]+)?/);
+  const m = String(txt || '').match(/BD(?:1D?|2)\.[A-Za-z0-9_\-]+(\.[A-Za-z0-9_\-]+)?/);
   if (!m) throw new Error('Não encontrei nenhum código. Copia a mensagem toda que o Fábio te mandou.');
   const cod = m[0], pt = cod.split('.');
   let d;
@@ -69,30 +71,124 @@ async function acLerCodigo(txt) {
     const sk = await acS().importKey('jwk', Object.assign({}, d.sk, { key_ops: ['sign'] }), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
     const t = acEnc.encode('teste'), sig = await acS().sign({ name: 'ECDSA', hash: 'SHA-256' }, sk, t);
     if (!await acS().verify({ name: 'ECDSA', hash: 'SHA-256' }, await acPubKey(), sig, t)) throw new Error('Este código de dono não é válido.');
-    return { t: 'dono', n: d.n || 'Fábio', k: d.k, sk: d.sk, c: Date.now() };
+    return { t: 'dono', id: 'dono', n: d.n || 'Fábio', k: d.k, sk: d.sk, c: Date.now() };
   }
+  if (pt[0] === 'BD2') return acLerBD2(pt, d);
   if (pt.length !== 3 || !await acS().verify({ name: 'ECDSA', hash: 'SHA-256' }, await acPubKey(), acUnB64(pt[2]), acEnc.encode(pt[1])))
     throw new Error('Este código não é válido (pode ter sido alterado). Pede um código novo ao Fábio.');
-  if (d.t === 'conf' && d.k) return { t: 'conf', n: d.n, k: d.k, c: d.c };
+  if (d.t === 'conf' && d.k) return { t: 'conf', n: d.n, k: d.k, c: d.c, antigo: true };
   if (d.t === 'temp') {
     if (!(d.e > Date.now())) throw new Error('Este código já acabou (' + acHora(d.e) + '). Pede um código novo ao Fábio.');
     if (d.e - d.c > AC_MAX + 6e5) throw new Error('Este código não é válido.');
-    return { t: 'temp', n: d.n, p: d.p || [], e: d.e, c: d.c, dk: d.dk || null, kd: d.kd || {} };
+    return { t: 'temp', n: d.n, p: d.p || [], e: d.e, c: d.c, dk: d.dk || null, kd: d.kd || {}, antigo: true };
   }
   throw new Error('Este código não é válido.');
 }
 // link aberto com a app já aberta (só muda o #): entra na mesma
 if (typeof window !== 'undefined') window.addEventListener('hashchange', () => {
   const hs = decodeURIComponent(location.hash || '');
-  if (!acTeste && /BD1D?\./.test(hs)) { history.replaceState(null, '', location.pathname + location.search); acEntrar(hs).catch(e => acBloquear(e.message)); }
+  if (!acTeste && /BD2R\./.test(hs)) { history.replaceState(null, '', location.pathname + location.search); acAbrirRegisto(hs).then(msg => { if (typeof toast === 'function') toast(msg, 6000); else alert(msg); }); return; }
+  if (!acTeste && /BD(?:1D?|2)\./.test(hs)) { history.replaceState(null, '', location.pathname + location.search); acEntrar(hs).catch(e => acBloquear(e.message)); }
 });
 function acHora(t) { return new Date(t).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
-async function acCriarCodigo(o) {   // o: { n, t:'conf'|'temp', p:[...], e }
-  if (o.t === 'conf') return acAssinar({ t: 'conf', n: o.n, k: acesso.k, c: Date.now() });
-  const c = Date.now(), e = Math.min(o.e, c + AC_MAX), kd = {};
-  for (const dia of new Set([acDia(c), acDia((c + e) / 2), acDia(e)])) kd[dia] = acB64(await acChaveDia(acesso.k, dia));
-  const ld = await kvGet('listaDK');
-  return acAssinar({ t: 'temp', n: o.n, p: o.p, e, c, dk: ld ? [ld.id, ld.dk] : null, kd });
+/* ---- códigos BD2 (v53): cada código leva número, quem o deu e a cadeia de certificados até ao dono ----
+   certificado = { d: base64({id, n, x, y, de}), s: assinatura de quem o emitiu }
+   código = 'BD2.' + base64(dados) + '.' + assinatura da chave de quem deu (dono ou Confiança) */
+const acId = () => acB64(acRand(9));
+const acCert = c => JSON.parse(acDec.decode(acUnB64(c.d)));
+async function acImpPub(x, y) { return acS().importKey('jwk', { kty: 'EC', crv: 'P-256', x, y }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']); }
+async function acImpPriv(j) { return acS().importKey('jwk', { kty: 'EC', crv: 'P-256', x: j.x, y: j.y, d: j.d, key_ops: ['sign'] }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']); }
+async function acSig(key, txt) { return acB64(await acS().sign({ name: 'ECDSA', hash: 'SHA-256' }, key, acEnc.encode(txt))); }
+async function acVer(key, sig, txt) { try { return await acS().verify({ name: 'ECDSA', hash: 'SHA-256' }, key, acUnB64(sig), acEnc.encode(txt)); } catch (e) { return false; } }
+async function acRevogado(a) { const rv = (await kvGet('acRev')) || []; return acCadeiaIds(a || acesso).some(id => id !== 'dono' && rv.includes(id)); }
+function acPodeDar() { return acValido() && (acesso.t === 'dono' || (acesso.t === 'conf' && !!acesso.sk && !!acesso.me)); }
+function acCadeiaIds(a) { a = a || acesso; if (!a) return []; return (a.ch || []).map(c => acCert(c).id).concat(a.id ? [a.id] : []); }
+async function acCriarCodigo(o) {   // o: { n, t:'conf'|'temp', p:[...], e } — dono ou Confiança
+  if (!acPodeDar()) throw new Error(acesso && acesso.t === 'conf' ? 'este acesso é antigo e não dá acessos: pede um código novo ao Fábio' : 'este acesso não dá acessos');
+  const minha = await acImpPriv(acesso.sk), c = Date.now(), id = acId();
+  const base = { v: 2, id, t: o.t, n: o.n, c, de: acesso.id, dn: acesso.n, ch: acesso.t === 'dono' ? [] : acesso.ch.concat([acesso.me]) };
+  if (o.t === 'conf') {
+    const kp = await acS().generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']), j = await acS().exportKey('jwk', kp.privateKey);
+    const cd = acB64(acEnc.encode(JSON.stringify({ id, n: o.n, x: j.x, y: j.y, de: acesso.id })));
+    Object.assign(base, { k: acesso.k, sk: { x: j.x, y: j.y, d: j.d }, me: { d: cd, s: await acSig(minha, cd) } });
+  } else {
+    const e = Math.min(o.e, c + AC_MAX), kd = {};
+    for (const dia of new Set([acDia(c), acDia((c + e) / 2), acDia(e)])) kd[dia] = acB64(await acChaveDia(acesso.k, dia));
+    const ld = await kvGet('listaDK');
+    Object.assign(base, { p: o.p, e, dk: ld ? [ld.id, ld.dk] : null, kd });
+  }
+  const p = acB64(acEnc.encode(JSON.stringify(base)));
+  const cod = 'BD2.' + p + '.' + await acSig(minha, p);
+  // registo: no dono vai para «Acessos dados»; em Confiança para «Acessos que dei» + link para o Fábio
+  const ent = { id, n: o.n, t: o.t, p: base.p || null, e: base.e || null, c, de: acesso.id, dn: acesso.n };
+  acCriarCodigo.ultimoRegisto = null;
+  if (acesso.t === 'dono') await acJuntarRegisto(ent);
+  else {
+    const dei = (await kvGet('acDei')) || []; dei.push(ent); await kvSet('acDei', dei);
+    const rp = acB64(acEnc.encode(JSON.stringify({ e: ent, ch: acesso.ch.concat([acesso.me]) })));
+    acCriarCodigo.ultimoRegisto = acLink('').replace('#acesso=', '#registo=') + 'BD2R.' + rp + '.' + await acSig(minha, rp);
+  }
+  return cod;
+}
+// verifica uma cadeia de certificados a partir da chave de dono; devolve { key, ultimo } (chave e id do último)
+async function acVerCadeia(ch) {
+  let key = await acPubKey(), ant = 'dono';
+  for (const c of ch || []) {
+    if (!c || !await acVer(key, c.s, c.d)) return null;
+    let cd; try { cd = acCert(c); } catch (e) { return null; }
+    if (cd.de !== ant) return null;
+    key = await acImpPub(cd.x, cd.y); ant = cd.id;
+  }
+  return { key, ultimo: ant };
+}
+/* ---- registo dos acessos (só o dono): kv «acReg» = { id: {id, n, t, p, e, c, de, dn, r?} } ---- */
+async function acJuntarRegisto(ent) {
+  const g = (await kvGet('acReg')) || {};
+  if (g[ent.id]) return false;
+  g[ent.id] = ent; await kvSet('acReg', g); return true;
+}
+async function acRetirar(id) {
+  if (!acesso || acesso.t !== 'dono') throw new Error('só o dono retira acessos');
+  const g = (await kvGet('acReg')) || {};
+  if (!g[id]) g[id] = { id, n: '?', c: Date.now() };
+  g[id].r = Date.now(); await kvSet('acReg', g);
+}
+// link «#registo=» que uma pessoa de Confiança manda ao Fábio; devolve a mensagem para mostrar
+async function acAbrirRegisto(txt) {
+  const m = String(txt || '').match(/BD2R\.([A-Za-z0-9_\-]+)\.([A-Za-z0-9_\-]+)/);
+  const mal = 'Este link de registo não é válido.';
+  if (!m) return mal;
+  let d; try { d = JSON.parse(acDec.decode(acUnB64(m[1]))); } catch (e) { return mal; }
+  const v = d && d.e && await acVerCadeia(d.ch);
+  if (!v || d.e.de !== v.ultimo || !await acVer(v.key, m[2], m[1])) return mal;
+  const x = d.e, curto = v => typeof v === 'string' ? v.slice(0, 80) : null;
+  if (typeof x.id !== 'string' || !/^[A-Za-z0-9_-]{12}$/.test(x.id) || (x.t !== 'conf' && x.t !== 'temp')) return mal;
+  const ent = { id: x.id, n: curto(x.n) || '?', t: x.t, p: Array.isArray(x.p) ? x.p.filter(q => typeof q === 'string').slice(0, 10) : null,
+    e: typeof x.e === 'number' ? x.e : null, c: typeof x.c === 'number' ? x.c : Date.now(), de: x.de, dn: curto(x.dn) };   // nunca «r»: só o dono retira
+  if (!acesso || acesso.t !== 'dono') return 'Este link é para o telemóvel do Fábio (registo dos acessos).';
+  const novo = await acJuntarRegisto(ent);
+  return novo ? '✔ Acesso de ' + ent.n + ' (dado por ' + (ent.dn || '?') + ') juntado aos Acessos dados.' : 'Este acesso (' + ent.n + ') já estava nos Acessos dados.';
+}
+// chave do registo dentro da lista: só quem tem a chave de dono a consegue fazer
+async function acChaveRegisto() { return new Uint8Array(await acS().digest('SHA-256', acEnc.encode('bomdia-registo:' + acesso.sk.d))); }
+async function acLerBD2(pt, d) {
+  const mal = () => new Error('Este código não é válido (pode ter sido alterado). Pede um código novo ao Fábio.');
+  if (pt.length !== 3 || d.v !== 2 || !d.id || !Array.isArray(d.ch)) throw mal();
+  const v = await acVerCadeia(d.ch); if (!v) throw mal();
+  const key = v.key;
+  if (d.de !== v.ultimo || !await acVer(key, pt[2], pt[1])) throw mal();
+  const comum = { n: d.n, c: d.c, id: d.id, de: d.de, dn: d.dn, ch: d.ch };
+  if (d.t === 'conf') {
+    if (!d.k || !d.sk || !d.me || !await acVer(key, d.me.s, d.me.d)) throw mal();
+    const me = acCert(d.me); if (me.id !== d.id || me.x !== d.sk.x || me.y !== d.sk.y || me.de !== d.de) throw mal();
+    return Object.assign({ t: 'conf', k: d.k, sk: d.sk, me: d.me }, comum);
+  }
+  if (d.t === 'temp') {
+    if (!(d.e > Date.now())) throw new Error('Este código já acabou (' + acHora(d.e) + '). Pede um código novo ao Fábio.');
+    if (d.e - d.c > AC_MAX + 6e5) throw mal();
+    return Object.assign({ t: 'temp', p: d.p || [], e: d.e, dk: d.dk || null, kd: d.kd || {} }, comum);
+  }
+  throw mal();
 }
 function acLink(cod) { return location.origin + location.pathname.replace(/[^/]*$/, '') + '#acesso=' + cod; }
 
@@ -110,11 +206,13 @@ async function acSair(msg) {
 async function acIniciar() {
   if (acTeste) { acesso = acTeste; return true; }
   const hs = decodeURIComponent(location.hash || '');
-  if (/BD1D?\./.test(hs)) {
+  if (/BD(?:1D?|2)\./.test(hs)) {
     history.replaceState(null, '', location.pathname + location.search);   // tira o código da barra de endereço
     try { await acEntrar(hs, true); return false; } catch (e) { acBloquear(e.message); return false; }
   }
   try { acesso = await kvGet('acesso'); } catch (e) { acesso = null; }
+  if (acesso && acesso.t === 'dono' && acesso.id !== 'dono') { acesso.id = 'dono'; await kvSet('acesso', acesso); }   // dono vindo da v52
+  if (/BD2R\./.test(hs)) { history.replaceState(null, '', location.pathname + location.search); const msg = await acAbrirRegisto(hs); setTimeout(() => { if (typeof toast === 'function') toast(msg, 6000); else alert(msg); }, 800); }
   if (!acesso) { await acApagarDados(true); acBloquear(''); return false; }
   if (!acValido()) { await acSair('O teu acesso terminou em ' + acHora(acesso.e) + '. Pede um código novo ao Fábio.'); return false; }
   if (acesso.t === 'temp') {   // fecha sozinho à hora marcada
@@ -126,6 +224,7 @@ async function acIniciar() {
 }
 async function acEntrar(txt, recarregar) {
   const novo = await acLerCodigo(txt);
+  if (novo.t !== 'dono' && await acRevogado(novo)) throw new Error('Este acesso foi retirado. Fala com o Fábio.');
   const ant = await kvGet('acesso');
   // quem muda de acesso (ou entra pela 1.ª vez) começa com a lista limpa
   if (novo.t === 'temp' || (ant && (ant.t !== novo.t || ant.k !== novo.k))) await acApagarDados();
@@ -135,11 +234,12 @@ async function acEntrar(txt, recarregar) {
   if (recarregar !== false) location.reload();
   return novo;
 }
+const acEsc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function acDescricao(a) {
   a = a || acesso; if (!a) return 'Sem acesso';
-  if (a.t === 'dono') return '👑 Dono (' + (a.n || 'Fábio') + ')';
-  if (a.t === 'conf') return '🤝 Confiança: ' + (a.n || '') + ' (acesso total, sem prazo)';
-  return '⏱ Temporário: ' + (a.n || '') + ' — até ' + acHora(a.e) + '<br><small>Pode usar: ' + (AC_PERMS.filter(p => a.p.includes(p[0])).map(p => p[1]).join(', ') || 'nada') + '</small>';
+  if (a.t === 'dono') return '👑 Dono (' + acEsc(a.n || 'Fábio') + ')';
+  if (a.t === 'conf') return '🤝 Confiança: ' + acEsc(a.n) + ' (acesso total, sem prazo)' + (a.dn ? '<br><small>Dado por ' + acEsc(a.dn) + '</small>' : '') + (a.antigo ? '<br><small>Acesso antigo: para dares acessos, pede um código novo ao Fábio.</small>' : '');
+  return '⏱ Temporário: ' + acEsc(a.n) + ' — até ' + acHora(a.e) + '<br><small>Pode usar: ' + (AC_PERMS.filter(p => a.p.includes(p[0])).map(p => p[1]).join(', ') || 'nada') + '</small>';
 }
 
 /* ---- ecrã de entrada (bloqueio) ---- */
@@ -232,6 +332,10 @@ async function acObterLista(url, igualA) {
   else if (acesso.kd && acesso.kd[f.data] && f.wd) dk = await acDecifra(acUnB64(acesso.kd[f.data]), f.wd).catch(() => null);
   if (!dk) throw new Error(acesso.t === 'temp' ? 'o teu código não abre esta lista nova; continua a usar a que tens' : 'a chave deste telemóvel não abre a lista (foi mudada?). Pede um código novo ao Fábio');
   const p = JSON.parse(acDec.decode(await acGzip(await acDecifra(dk, f), true)));
+  // acessos retirados pelo dono: este telemóvel sai se o seu acesso (ou quem lho deu) estiver na lista
+  await kvSet('acRev', p.rev || []);
+  if (acesso.t === 'dono') await acJuntarPublicado(f, p);   // o registo dos acessos volta (ex.: telemóvel novo)
+  if (acesso.t !== 'dono' && await acRevogado()) { await acSair('O teu acesso foi retirado. Fala com o Fábio.'); throw new Error('acesso retirado'); }
   // código do POS: vem dentro da lista (só quem tem acesso o vê)
   if (p.pos) {
     await kvSet('posPin', p.pos);
@@ -240,14 +344,42 @@ async function acObterLista(url, igualA) {
   if (acesso.t !== 'temp') await kvSet('listaDK', { id: f.id, dk: acB64(dk) });
   return { txt: p.csv, id: f.id, pub: f.pub || null };
 }
+// só o dono: junta ao registo deste telemóvel o registo (rg) e os retirados (rev) de uma lista publicada
+async function acJuntarPublicado(f, p) {
+  const g = (await kvGet('acReg')) || {};
+  if (f.rg) {
+    try {
+      const vem = JSON.parse(acDec.decode(await acGzip(await acDecifra(await acChaveRegisto(), f.rg), true)));
+      for (const [k, x] of Object.entries(vem)) { if (!g[k]) g[k] = x; else if (x.r && !g[k].r) g[k].r = x.r; }
+    } catch (e) { }
+  }
+  for (const id of (p && p.rev) || []) { if (!g[id]) g[id] = { id, n: '?', c: 0, r: 1 }; else if (!g[id].r) g[id].r = Date.now(); }
+  await kvSet('acReg', g);
+}
+// só o dono, antes de trancar: lê a lista publicada para não perder o registo nem os retirados (ex.: outro telemóvel do dono)
+async function acLerPublicada() {
+  let r;
+  try { r = await fetch(window.__listaUrlTeste || LISTA_URL, { cache: 'no-cache' }); } catch (e) { r = null; }
+  if (r && r.status === 404) return;   // ainda não há lista publicada
+  try {
+    if (!r || !r.ok) throw 0;
+    const f = await r.json(), dk = await acDecifra(acUnB64(acesso.k), f.wk);
+    await acJuntarPublicado(f, JSON.parse(acDec.decode(await acGzip(await acDecifra(dk, f), true))));
+  } catch (e) { throw new Error('Não consegui ler a lista publicada (sem internet?). Tenta outra vez com internet, para não perder o registo dos acessos.'); }
+}
+// só o dono: números dos acessos retirados (seguem na lista)
+async function acRevDono() { const g = (await kvGet('acReg')) || {}; return Object.values(g).filter(x => x.r).map(x => x.id); }
 // só o dono: tranca uma lista (texto CSV) e devolve o ficheiro artigos.enc (texto JSON)
 async function acTrancar(csv) {
   if (!acesso || acesso.t !== 'dono') throw new Error('só o dono publica a lista');
+  await acLerPublicada();
   const pos = await kvGet('posPinNovo') || await kvGet('posPin') || null;
   const pub = Date.now(), dia = acDia(pub), id = acB64(acRand(9)), dk = acRand(32);
-  const corpo = await acCifra(dk, await acGzip(acEnc.encode(JSON.stringify({ csv, pos, pub }))));
+  const rev = await acRevDono();
+  const corpo = await acCifra(dk, await acGzip(acEnc.encode(JSON.stringify({ csv, pos, pub, rev }))));
   const f = { v: 1, id, data: dia, pub, wk: await acCifra(acUnB64(acesso.k), dk), wd: await acCifra(await acChaveDia(acesso.k, dia), dk), iv: corpo.iv, c: corpo.c };
-  await kvSet('listaDK', { id, dk: acB64(dk) });
+  f.rg = await acCifra(await acChaveRegisto(), await acGzip(acEnc.encode(JSON.stringify((await kvGet('acReg')) || {}))));
+  await kvSet('listaDK', { id, dk: acB64(dk) }); await kvSet('listaCsv', csv);
   return { texto: JSON.stringify(f), id, pub };
 }
 // só o dono: publica artigos.enc no ramo «lista» do GitHub (um único commit, sem histórico), com o token guardado neste telemóvel
