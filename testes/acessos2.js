@@ -30,6 +30,7 @@ const mexer = (cod, f) => { const pt = cod.split('.'); const pl = JSON.parse(Buf
     const p = await c.newPage(); p.on('pageerror', e => er.push(e.message)); return p;
   };
   const entrar = async cod => { const p = await ctx(); await p.goto(B + '#acesso=' + cod); await p.waitForTimeout(1600); return p; };
+  const bloq = p => p.evaluate(() => { const e = document.getElementById('ac-bloq'); return !!e && e.style.display !== 'none'; }).catch(() => false);
   const ler = (p, cod) => p.evaluate(async c => { try { const a = await acLerCodigo(c); return { ok: true, a }; } catch (e) { return { ok: false, m: e.message }; } }, cod);
 
   // dono publica uma lista
@@ -71,7 +72,25 @@ const mexer = (cod, f) => { const pt = cod.split('.'); const pl = JSON.parse(Buf
   ok(r.ok && r.a.t === 'conf' && r.a.antigo === true, 'código BD1 antigo de Confiança continua a entrar (antigo:true)');
 
   if (process.env.SO_T1) { console.log(er); ok(!er.length, 'sem erros na página'); await b.close(); srv.close(); process.exit(fl ? 1 : 0); }
-  //@@T2
+  // ---- Task 2: retirados ----
+  const DANIEL = await d.evaluate(() => acCriarCodigo({ n: 'Daniel', t: 'conf' }));
+  const da = await entrar(DANIEL);
+  const EVA = await a.evaluate(() => acCriarCodigo({ n: 'Eva', t: 'conf' }));   // dado pela Ana antes de ser retirada
+  const anaId = await a.evaluate(() => acesso.id);
+  await d.evaluate(async id => { await kvSet('acRevDono', [id]); }, anaId);
+  ENC = await d.evaluate(async c => (await acTrancar(c)).texto, csv(151, 2));
+  const atual = p => p.evaluate(async () => { try { await atualizarLista(true); } catch (e) { } }).catch(() => { });
+  for (const p of [a, br, ca, da]) { await atual(p); await p.waitForTimeout(400); }
+  ok(await bloq(a) && /foi retirado/.test(await a.textContent('#ac-msg')), 'dono retira Ana e publica: Ana ao atualizar sai da app com «foi retirado»');
+  ok(await a.evaluate(async () => !(await kvGet('artigos')) && !(await kvGet('acesso'))), 'Ana retirada: a lista é apagada');
+  ok(await bloq(br), 'Bruno (dado pela Ana) também sai');
+  ok(await bloq(ca), 'Carla (temporário do Bruno) também sai');
+  ok(!(await bloq(da)) && await da.evaluate(() => artigos.length === 151), 'Daniel (dado pelo dono) continua');
+  r = await da.evaluate(async c => { try { await acEntrar(c, false); return 'entrou'; } catch (e) { return e.message; } }, EVA);
+  ok(/foi retirado/.test(r) && await da.evaluate(() => acesso.n === 'Daniel'), 'telemóvel que já conhece os retirados recusa um código novo da Ana à entrada');
+  ok(await a.evaluate(async id => ((await kvGet('acRev')) || []).includes(id), anaId), 'acRev fica guardado depois de sair');
+  if (process.env.SO_T2) { console.log(er); ok(!er.length, 'sem erros na página'); await b.close(); srv.close(); process.exit(fl ? 1 : 0); }
+  //@@T3
   console.log(er); ok(!er.length, 'sem erros na página');
   await b.close(); srv.close(); process.exit(fl ? 1 : 0);
 })();

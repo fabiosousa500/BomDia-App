@@ -97,6 +97,7 @@ async function acImpPub(x, y) { return acS().importKey('jwk', { kty: 'EC', crv: 
 async function acImpPriv(j) { return acS().importKey('jwk', { kty: 'EC', crv: 'P-256', x: j.x, y: j.y, d: j.d, key_ops: ['sign'] }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']); }
 async function acSig(key, txt) { return acB64(await acS().sign({ name: 'ECDSA', hash: 'SHA-256' }, key, acEnc.encode(txt))); }
 async function acVer(key, sig, txt) { try { return await acS().verify({ name: 'ECDSA', hash: 'SHA-256' }, key, acUnB64(sig), acEnc.encode(txt)); } catch (e) { return false; } }
+async function acRevogado(a) { const rv = (await kvGet('acRev')) || []; return acCadeiaIds(a || acesso).some(id => id !== 'dono' && rv.includes(id)); }
 function acPodeDar() { return acValido() && (acesso.t === 'dono' || (acesso.t === 'conf' && !!acesso.sk && !!acesso.me)); }
 function acCadeiaIds(a) { a = a || acesso; if (!a) return []; return (a.ch || []).map(c => acCert(c).id).concat(a.id ? [a.id] : []); }
 async function acCriarCodigo(o) {   // o: { n, t:'conf'|'temp', p:[...], e } — dono ou Confiança
@@ -172,6 +173,7 @@ async function acIniciar() {
 }
 async function acEntrar(txt, recarregar) {
   const novo = await acLerCodigo(txt);
+  if (novo.t !== 'dono' && await acRevogado(novo)) throw new Error('Este acesso foi retirado. Fala com o Fábio.');
   const ant = await kvGet('acesso');
   // quem muda de acesso (ou entra pela 1.ª vez) começa com a lista limpa
   if (novo.t === 'temp' || (ant && (ant.t !== novo.t || ant.k !== novo.k))) await acApagarDados();
@@ -278,6 +280,9 @@ async function acObterLista(url, igualA) {
   else if (acesso.kd && acesso.kd[f.data] && f.wd) dk = await acDecifra(acUnB64(acesso.kd[f.data]), f.wd).catch(() => null);
   if (!dk) throw new Error(acesso.t === 'temp' ? 'o teu código não abre esta lista nova; continua a usar a que tens' : 'a chave deste telemóvel não abre a lista (foi mudada?). Pede um código novo ao Fábio');
   const p = JSON.parse(acDec.decode(await acGzip(await acDecifra(dk, f), true)));
+  // acessos retirados pelo dono: este telemóvel sai se o seu acesso (ou quem lho deu) estiver na lista
+  await kvSet('acRev', p.rev || []);
+  if (acesso.t !== 'dono' && await acRevogado()) { await acSair('O teu acesso foi retirado. Fala com o Fábio.'); throw new Error('acesso retirado'); }
   // código do POS: vem dentro da lista (só quem tem acesso o vê)
   if (p.pos) {
     await kvSet('posPin', p.pos);
@@ -286,12 +291,15 @@ async function acObterLista(url, igualA) {
   if (acesso.t !== 'temp') await kvSet('listaDK', { id: f.id, dk: acB64(dk) });
   return { txt: p.csv, id: f.id, pub: f.pub || null };
 }
+// só o dono: números dos acessos retirados (seguem na lista)
+async function acRevDono() { return (await kvGet('acRevDono')) || []; }
 // só o dono: tranca uma lista (texto CSV) e devolve o ficheiro artigos.enc (texto JSON)
 async function acTrancar(csv) {
   if (!acesso || acesso.t !== 'dono') throw new Error('só o dono publica a lista');
   const pos = await kvGet('posPinNovo') || await kvGet('posPin') || null;
   const pub = Date.now(), dia = acDia(pub), id = acB64(acRand(9)), dk = acRand(32);
-  const corpo = await acCifra(dk, await acGzip(acEnc.encode(JSON.stringify({ csv, pos, pub }))));
+  const rev = await acRevDono();
+  const corpo = await acCifra(dk, await acGzip(acEnc.encode(JSON.stringify({ csv, pos, pub, rev }))));
   const f = { v: 1, id, data: dia, pub, wk: await acCifra(acUnB64(acesso.k), dk), wd: await acCifra(await acChaveDia(acesso.k, dia), dk), iv: corpo.iv, c: corpo.c };
   await kvSet('listaDK', { id, dk: acB64(dk) });
   return { texto: JSON.stringify(f), id, pub };
