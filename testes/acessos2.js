@@ -1,0 +1,77 @@
+// Acessos (v53): Confiança dá acessos (códigos BD2 em cadeia), retirar, registo. Só chaves e artigos INVENTADOS.
+const { chromium } = require('playwright'); const http = require('http'), fs = require('fs'), path = require('path');
+const root = path.resolve(__dirname, '..');
+let ENC = null;
+const srv = http.createServer((q, r) => {
+  const u = q.url.split('?')[0];
+  if (u === '/teste.enc') { if (!ENC) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'Content-Type': 'application/json' }); return r.end(ENC); }
+  if (u === '/artigos.csv') { r.writeHead(404); return r.end(); }
+  const f = path.join(root, u === '/' ? 'index.html' : u); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
+  const t = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg' }[path.extname(f)] || 'text/plain';
+  r.writeHead(200, { 'Content-Type': t }); r.end(fs.readFileSync(f));
+}).listen(8221);
+let fl = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FALHA') + ' ' + m); if (!c) fl++; };
+const B = 'http://localhost:8221/';
+const csv = (n, p) => ['Código de barras;Código artigo;Descrição;Preço 1;Balança;Taxas;Stock Arm 1;Stock Arm 3;Qtd embalagem;Preço linha']
+  .concat(Array.from({ length: n }, (_, i) => '560000000' + String(1000 + i) + ';T' + i + ';ARTIGO TESTE ' + i + ';' + p + ',99;;;' + (i % 7) + ';' + (i % 3 - 1) + ';;')).join('\r\n');
+const b64u = b => Buffer.from(b).toString('base64url');
+const mexer = (cod, f) => { const pt = cod.split('.'); const pl = JSON.parse(Buffer.from(pt[1], 'base64url')); f(pl); pt[1] = b64u(Buffer.from(JSON.stringify(pl))); return pt.join('.'); };
+
+(async () => {
+  const S = globalThis.crypto.subtle;
+  const kp = await S.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const sk = await S.exportKey('jwk', kp.privateKey), pk = await S.exportKey('jwk', kp.publicKey);
+  const PUB = { kty: 'EC', crv: 'P-256', x: pk.x, y: pk.y }, K = b64u(crypto.getRandomValues(new Uint8Array(32)));
+  const DONO = 'BD1D.' + b64u(Buffer.from(JSON.stringify({ n: 'Dono Teste', k: K, sk: { kty: sk.kty, crv: sk.crv, x: sk.x, y: sk.y, d: sk.d } })));
+  const b = await chromium.launch(); const er = [];
+  const ctx = async () => {
+    const c = await b.newContext({ viewport: { width: 390, height: 844 } });
+    await c.addInitScript(pub => { window.__acessoTeste = null; window.__acPubTeste = pub; window.__listaUrlTeste = '/teste.enc'; window.open = u => { window.__aberto = u; }; }, PUB);
+    const p = await c.newPage(); p.on('pageerror', e => er.push(e.message)); return p;
+  };
+  const entrar = async cod => { const p = await ctx(); await p.goto(B + '#acesso=' + cod); await p.waitForTimeout(1600); return p; };
+  const ler = (p, cod) => p.evaluate(async c => { try { const a = await acLerCodigo(c); return { ok: true, a }; } catch (e) { return { ok: false, m: e.message }; } }, cod);
+
+  // dono publica uma lista
+  const d = await entrar(DONO);
+  ok(await d.evaluate(() => acesso && acesso.t === 'dono'), 'dono entra');
+  ENC = await d.evaluate(async c => (await acTrancar(c)).texto, csv(150, 2));
+
+  // ---- Task 1: códigos BD2 em cadeia ----
+  const ANA = await d.evaluate(() => acCriarCodigo({ n: 'Ana', t: 'conf' }));
+  ok(ANA.startsWith('BD2.'), 'código novo é BD2');
+  const a = await entrar(ANA);
+  ok(await a.evaluate(() => acesso && acesso.t === 'conf' && acesso.ch.length === 0 && acesso.de === 'dono' && !!acesso.id && artigos.length === 150), 'dono dá Confiança BD2 a Ana: entra e acesso.ch.length===0, acesso.de==="dono"');
+  ok(await a.evaluate(() => acPodeDar()), 'Confiança pode dar acessos');
+  const BRUNO = await a.evaluate(() => acCriarCodigo({ n: 'Bruno', t: 'conf' }));
+  const br = await entrar(BRUNO);
+  ok(await br.evaluate(() => acesso.t === 'conf' && acesso.ch.length === 1 && acesso.dn === 'Ana' && artigos.length === 150), 'Ana dá Confiança a Bruno: Bruno entra, acesso.ch.length===1, acesso.dn==="Ana"');
+  const CARLA = await br.evaluate(() => acCriarCodigo({ n: 'Carla', t: 'temp', p: ['inv'], e: Date.now() + 2 * 36e5 }));
+  const ca = await entrar(CARLA);
+  ok(await ca.evaluate(() => acesso.t === 'temp' && acesso.ch.length === 2 && acesso.p.join() === 'inv' && acPode('inv') && !acPode('precos')), 'Bruno dá temporário só Contagem a Carla: entra, só Contagem, acesso.ch.length===2');
+  ok(await ca.evaluate(() => !acPodeDar()), 'temporário não pode dar acessos');
+  ok(await ca.evaluate(() => artigos.length === 150), 'temporário dado por Confiança abre a lista publicada nesse dia');
+  ok(await ca.evaluate(() => JSON.stringify(acCadeiaIds()) === JSON.stringify(acesso.ch.map(c => JSON.parse(new TextDecoder().decode(acUnB64(c.d))).id).concat([acesso.id]))), 'acCadeiaIds devolve a cadeia e o próprio id');
+  // alterações à mão
+  let r = await ler(d, mexer(BRUNO, pl => { pl.n = 'Outro'; }));
+  ok(!r.ok && /não é válido/.test(r.m), 'código com nome trocado à mão: «Este código não é válido»');
+  r = await ler(d, mexer(CARLA, pl => { pl.p = ['inv', 'cmp']; }));
+  ok(!r.ok && /não é válido/.test(r.m), 'temporário com mais permissões à mão: recusado');
+  const kp2 = await S.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']); const pk2 = await S.exportKey('jwk', kp2.publicKey);
+  r = await ler(d, mexer(CARLA, pl => { const c = JSON.parse(Buffer.from(pl.ch[0].d, 'base64url')); c.x = pk2.x; c.y = pk2.y; pl.ch[0].d = b64u(Buffer.from(JSON.stringify(c))); }));
+  ok(!r.ok && /não é válido/.test(r.m), 'certificado do meio trocado (chave pública de outra pessoa): recusado');
+  // cadeia com 3 Confianças
+  const CRIS = await br.evaluate(() => acCriarCodigo({ n: 'Cristina', t: 'conf' }));
+  const cr = await entrar(CRIS);
+  const DUARTE = await cr.evaluate(() => acCriarCodigo({ n: 'Duarte', t: 'conf' }));
+  ok(DUARTE.length < 3000 && (await ler(d, DUARTE)).ok, 'cadeia com 3 Confianças: código < 3000 caracteres (' + DUARTE.length + ')');
+  // código antigo BD1
+  const VELHO = await d.evaluate(async () => { const dados = { t: 'conf', n: 'Velho', k: acesso.k, c: Date.now() }; return acAssinar(dados); });
+  r = await ler(d, VELHO);
+  ok(r.ok && r.a.t === 'conf' && r.a.antigo === true, 'código BD1 antigo de Confiança continua a entrar (antigo:true)');
+
+  if (process.env.SO_T1) { console.log(er); ok(!er.length, 'sem erros na página'); await b.close(); srv.close(); process.exit(fl ? 1 : 0); }
+  //@@T2
+  console.log(er); ok(!er.length, 'sem erros na página');
+  await b.close(); srv.close(); process.exit(fl ? 1 : 0);
+})();
