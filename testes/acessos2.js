@@ -114,7 +114,37 @@ const mexer = (cod, f) => { const pt = cod.split('.'); const pl = JSON.parse(Buf
   const d2 = await entrar(DONO);
   ok(await d2.evaluate(async ids => { const g = (await kvGet('acReg')) || {}; return artigos.length === 152 && ids.every(i => g[i]) && !!g[ids[0]].r; }, [anaId, danId, filId]), 'dono num telemóvel novo recebe a lista e recupera acReg com o Filipe');
   if (process.env.SO_T3) { console.log(er); ok(!er.length, 'sem erros na página'); await b.close(); srv.close(); process.exit(fl ? 1 : 0); }
-  //@@T4
+  // ---- Task 4: ecrãs ----
+  await da.reload(); await da.waitForTimeout(1200);
+  ok(await da.evaluate(() => !$('#ac-darbox').hidden && !$('#ac-dei').hidden && $('#ac-dono').hidden && $('#ac-reg').hidden), 'Confiança vê «Dar acesso» e «Acessos que dei», não vê publicar nem código do POS');
+  const TT = await d2.evaluate(() => acCriarCodigo({ n: 'Gil', t: 'temp', p: ['inv'], e: Date.now() + 36e5 }));
+  const tt = await entrar(TT);
+  ok(await tt.evaluate(() => $('#ac-darbox').hidden && $('#ac-dei').hidden), 'temporário não vê «Dar acesso»');
+  // Confiança cria um código pelo ecrã
+  await da.evaluate(() => irPara('art')); await da.click('#ac-dar'); await da.fill('#acd-n', 'Helena'); await da.click('#acd-ok'); await da.waitForTimeout(500);
+  ok(await da.isVisible('#acd-avisar'), 'Confiança cria código: aparece «Enviar cópia ao Fábio»');
+  await da.click('#acd-avisar');
+  ok(/#registo=BD2R\./.test(await da.evaluate(() => decodeURIComponent(window.__aberto || ''))), 'Confiança cria código: botão «Enviar cópia ao Fábio» abre o WhatsApp com #registo=');
+  await da.click('#acd-f');
+  await da.click('#ac-dei'); await da.waitForTimeout(300);
+  ok(/Helena/.test(await da.textContent('#wz-box')) && /Filipe/.test(await da.textContent('#wz-box')), '«Acessos que dei» mostra Helena e Filipe');
+  await da.click('#acl-f');
+  // dono: Acessos dados e Retirar
+  await d2.evaluate(() => irPara('art')); await d2.waitForTimeout(200);
+  ok(await d2.evaluate(() => !$('#ac-reg').hidden && !$('#ac-darbox').hidden), 'dono vê «Acessos dados» e «Dar acesso»');
+  await d2.click('#ac-reg'); await d2.waitForTimeout(300);
+  const tx = await d2.textContent('#wz-box');
+  ok(/Ana/.test(tx) && /Daniel/.test(tx) && /Filipe/.test(tx) && /dado por Daniel/.test(tx) && /retirado/.test(tx), 'dono: «Acessos dados» lista Ana, Daniel e Filipe com «dado por» e Ana retirada');
+  await d2.click('[data-retirar="' + danId + '"]'); await d2.waitForSelector('#dlg.on');
+  ok(/Retirar o acesso de Daniel/.test(await d2.textContent('#dlg-m')) && /acessos que Daniel deu/.test(await d2.textContent('#dlg-m')), 'Retirar pede confirmação');
+  await d2.click('#dlg-ok'); await d2.waitForSelector('#dlg.on'); await d2.waitForTimeout(100);
+  ok(/Publicar agora/.test(await d2.textContent('#dlg-m')), 'depois de retirar pergunta se publica');
+  await d2.click('#dlg-c'); await d2.waitForTimeout(300);
+  ok(await d2.evaluate(async id => !!((await kvGet('acReg')) || {})[id].r, danId) && /retirado/.test(await d2.textContent('[data-linha="' + danId + '"]')), 'Retirar Daniel: linha fica retirado');
+  const XSS = await d2.evaluate(() => acCriarCodigo({ n: '<img src=x onerror=window.__xss=1>', t: 'conf' }));
+  const xs = await entrar(XSS); await xs.evaluate(() => irPara('art')); await xs.waitForTimeout(300);
+  ok(await xs.evaluate(() => !window.__xss && /&lt;img|<img/.test($('#ac-info').textContent)), 'nome com HTML aparece como texto (não corre)');
+  //@@T5
   console.log(er); ok(!er.length, 'sem erros na página');
   await b.close(); srv.close(); process.exit(fl ? 1 : 0);
 })();

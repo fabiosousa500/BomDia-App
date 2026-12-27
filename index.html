@@ -231,8 +231,12 @@
   <div class="card" id="ac-card">
     <div class="big">🔐 Acesso deste telemóvel</div>
     <p id="ac-info" style="margin:8px 0"></p>
-    <div id="ac-dono" hidden>
+    <div id="ac-darbox" hidden>
       <button class="pri" id="ac-dar" style="width:100%;margin:4px 0">➕ Dar acesso a alguém</button>
+      <button class="sec" id="ac-reg" style="width:100%;margin:4px 0" hidden>👥 Acessos dados</button>
+      <button class="sec" id="ac-dei" style="width:100%;margin:4px 0" hidden>👥 Acessos que dei</button>
+    </div>
+    <div id="ac-dono" hidden>
       <button class="sec" id="ac-pub" style="width:100%;margin:4px 0">📤 Publicar lista nova do ERP</button>
       <input type="file" id="ac-csv" accept=".csv,.txt,text/csv,text/plain" hidden>
       <button class="sec" id="ac-pin" style="width:100%;margin:4px 0">🔢 Mudar o código do POS</button>
@@ -1438,6 +1442,7 @@ function acAplicar() {
   $('#ar-pos').hidden = !acPode('pos');
   const dono = !!acesso && acesso.t === 'dono';
   $('#ac-dono').hidden = !dono; $('#ar-manual').hidden = !dono;
+  $('#ac-darbox').hidden = !acPodeDar(); $('#ac-reg').hidden = !dono; $('#ac-dei').hidden = !(acPodeDar() && acesso.t === 'conf');
   $('#ac-info').innerHTML = acDescricao();
   $('#ac-sair').hidden = !acesso || !!acTeste;
   $('#ac-mais').hidden = !acesso || acesso.t !== 'temp';
@@ -1514,13 +1519,46 @@ $('#ac-dar').addEventListener('click', () => {
     box.innerHTML = '<div class="big">Código criado</div><p>Envia esta mensagem só a <b>' + esc(n) + '</b>. Quem tiver o link entra na app.</p>' +
       '<textarea readonly style="width:100%;height:120px;font-size:13px">' + esc(txt) + '</textarea>' +
       '<div class="row" style="margin-top:10px"><button class="pri" id="acd-sh">📤 Enviar</button><button class="sec" id="acd-cp">📋 Copiar</button></div>' +
+      (acCriarCodigo.ultimoRegisto ? '<p class="muted" style="margin-top:10px">Manda também uma cópia ao Fábio, para ficar nos «Acessos dados».</p><button class="pri" id="acd-avisar" style="width:100%">📱 Enviar cópia ao Fábio</button>' : '') +
       '<div class="row" style="margin-top:8px"><button class="sec" id="acd-f">Fechar</button></div>';
     $('#acd-sh').onclick = async () => { try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (x) { if (x.name === 'AbortError') return; } try { await navigator.clipboard.writeText(txt); toast('Copiado.'); } catch (x) { } };
     $('#acd-cp').onclick = async () => { try { await navigator.clipboard.writeText(txt); toast('✔ Copiado.'); } catch (x) { box.querySelector('textarea').select(); } };
     $('#acd-f').onclick = () => w.classList.remove('on');
+    const av = $('#acd-avisar'), rl = acCriarCodigo.ultimoRegisto;
+    if (av) av.onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent('Fábio, dei acesso ' + (tipo === 'conf' ? 'de Confiança' : 'temporário') + ' a ' + n + ' na app Bom Dia. Toca no link para ficar nos «Acessos dados»:\n' + rl), '_blank');
   };
   w.classList.add('on');
 });
+
+/* ---------- Acessos dados (dono) e Acessos que dei (Confiança) ---------- */
+function acLinhaRegisto(x, retirar) {
+  const ac = x.t === 'temp' && x.e && x.e < Date.now();
+  const est = x.r ? '<b style="color:var(--er)">retirado</b>' : ac ? 'acabou' : 'ativo';
+  const tipo = x.t === 'conf' ? '🤝 Confiança' : x.t === 'temp' ? '⏱ Temporário até ' + acHora(x.e) + ' (' + AC_PERMS.filter(p => (x.p || []).includes(p[0])).map(p => p[1]).join(', ') + ')' : '';
+  return '<div class="item" data-linha="' + esc(x.id) + '"><div class="t" style="flex:3"><b>' + esc(x.n || '?') + '</b><span class="muted">' + tipo + '<br>dado por ' + esc(x.dn || '?') + ' · ' + (x.c ? acHora(x.c) : '') + ' · ' + est + '</span></div>' +
+    (retirar && !x.r ? '<button class="red" data-retirar="' + esc(x.id) + '" style="flex:1">Retirar</button>' : '') + '</div>';
+}
+async function acMostrarRegisto(dono) {
+  const w = $('#wz'), box = $('#wz-box');
+  const lst = (dono ? Object.values((await kvGet('acReg')) || {}) : ((await kvGet('acDei')) || [])).sort((a, b) => (b.c || 0) - (a.c || 0));
+  box.innerHTML = '<div class="big">' + (dono ? '👥 Acessos dados' : '👥 Acessos que dei') + '</div>' +
+    '<p class="muted">' + (dono ? 'Retirar só conta depois de publicares a lista; o telemóvel da pessoa bloqueia quando abrir a app com internet. Os acessos dados antes da v53 não aparecem aqui.' : 'Para retirar um acesso, fala com o Fábio.') + '</p>' +
+    (lst.length ? lst.map(x => acLinhaRegisto(x, dono)).join('') : '<p>Ainda não há acessos registados.</p>') +
+    '<div class="row" style="margin-top:10px"><button class="sec" id="acl-f">Fechar</button></div>';
+  $('#acl-f').onclick = () => w.classList.remove('on');
+  box.querySelectorAll('[data-retirar]').forEach(bt => bt.onclick = async () => {
+    const x = lst.find(y => y.id === bt.dataset.retirar); if (!x) return;
+    if (!await dlg('Retirar o acesso de ' + x.n + '?\nTambém deixam de funcionar os acessos que ' + x.n + ' deu.')) return;
+    await acRetirar(x.id); await acMostrarRegisto(true);
+    if (!await dlg('Retirado. Publicar agora a lista para o retirar já?\n(Sem publicar, só conta na próxima lista que publicares.)')) return;
+    const csv = await kvGet('listaCsv');
+    if (!csv) { toast('Publica a lista nova do ERP (📤) para o retirar.', 6000); return; }
+    w.classList.remove('on'); await acPublicarUI(csv);
+  });
+  w.classList.add('on');
+}
+$('#ac-reg').addEventListener('click', () => acMostrarRegisto(true));
+$('#ac-dei').addEventListener('click', () => acMostrarRegisto(false));
 
 /* ---------- arranque ---------- */
 (async function init() {
