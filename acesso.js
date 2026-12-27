@@ -238,7 +238,7 @@ const acEsc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&
 function acDescricao(a) {
   a = a || acesso; if (!a) return 'Sem acesso';
   if (a.t === 'dono') return '👑 Dono (' + acEsc(a.n || 'Fábio') + ')';
-  if (a.t === 'conf') return '🤝 Confiança: ' + acEsc(a.n) + ' (acesso total, sem prazo)' + (a.dn ? '<br><small>Dado por ' + acEsc(a.dn) + '</small>' : '') + (a.antigo ? '<br><small>Acesso antigo: para dares acessos, pede um código novo ao Fábio.</small>' : '');
+  if (a.t === 'conf') return '🤝 Confiança: ' + acEsc(a.n) + ' (acesso total, sem prazo)' + (a.dn ? '<br><small>Dado por ' + acEsc(a.dn) + '</small>' : '') + ((a.antigo || !a.sk) ? '<br><small>Acesso antigo: para dares acessos, pede um código novo ao Fábio.</small>' : '');
   return '⏱ Temporário: ' + acEsc(a.n) + ' — até ' + acHora(a.e) + '<br><small>Pode usar: ' + (AC_PERMS.filter(p => a.p.includes(p[0])).map(p => p[1]).join(', ') || 'nada') + '</small>';
 }
 

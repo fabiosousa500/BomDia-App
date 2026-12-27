@@ -70,6 +70,8 @@ const mexer = (cod, f) => { const pt = cod.split('.'); const pl = JSON.parse(Buf
   // código antigo BD1
   const VELHO = await d.evaluate(async () => { const dados = { t: 'conf', n: 'Velho', k: acesso.k, c: Date.now() }; return acAssinar(dados); });
   r = await ler(d, VELHO);
+  const ve = await entrar(VELHO); await ve.evaluate(async () => { const a = await kvGet('acesso'); delete a.antigo; await kvSet('acesso', a); }); await ve.reload(); await ve.waitForTimeout(1000);
+  ok(await ve.evaluate(() => /pede um código novo/.test($('#ac-info').textContent) && $('#ac-darbox').hidden), 'Confiança antigo (guardado antes da v53): mostra que precisa de código novo para dar acessos');
   ok(r.ok && r.a.t === 'conf' && r.a.antigo === true, 'código BD1 antigo de Confiança continua a entrar (antigo:true)');
 
   if (process.env.SO_T1) { console.log(er); ok(!er.length, 'sem erros na página'); await b.close(); srv.close(); process.exit(fl ? 1 : 0); }
