@@ -587,9 +587,11 @@ function resolver(lido, usar, src) {
 }
 
 /* ---------- GS1-128: validade, lote e unidades da caixa ---------- */
-const VERSAO = 'v53', VERSAO_DATA = '27/12/2026 12:00';
+const VERSAO = 'v54', VERSAO_DATA = '27/12/2026 13:00';
 // Novidades de cada versão em relação à anterior (a mais recente primeiro). Acrescenta aqui a cada versão nova.
 const NOVIDADES = [
+  { v: 'v54', data: '27/12/2026 13:00', itens: [
+    'Acessos de Confiança antigos: a app avisa em Mais → Acesso que é preciso um código novo do Fábio para dar acessos.' ] },
   { v: 'v53', data: '27/12/2026 12:00', itens: [
     'Quem tem acesso de Confiança também pode dar acessos (temporários ou de Confiança), em Mais → Acesso. Ao dar um acesso, manda uma cópia ao Fábio por WhatsApp.',
     'No telemóvel do Fábio: «Acessos dados» mostra quem tem acesso, quem o deu e até quando, com o botão «Retirar». Retirar uma pessoa também anula os acessos que ela deu. Conta depois de publicar a lista.',
