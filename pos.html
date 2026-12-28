@@ -516,6 +516,23 @@ function codigoConhecido(raw) {
   const t = limpar(raw), bal = parseBalanca(t);
   return !!(bal ? (bal.ab || lookup(bal.art)) : (lookup(t) || lookup(converter(t))));
 }
+// Códigos quadrados (QR, Data Matrix…): só servem se trouxerem o artigo (código da lista, GS1 ou EAN válido). Links e textos da marca são ignorados.
+const CAM_2D = ['qr_code', 'data_matrix', 'aztec', 'pdf417'];
+function eanValido(t) {
+  if (!/^(\d{8}|\d{12,14})$/.test(t)) return false;
+  let s = 0; for (let i = 0; i < t.length - 1; i++) s += (+t[t.length - 2 - i]) * (i % 2 ? 1 : 3);
+  return (10 - s % 10) % 10 === +t[t.length - 1];
+}
+function camServe(c) {
+  const t = limpar(c.rawValue); if (!t) return false;
+  return !CAM_2D.includes(c.format) || codigoConhecido(t) || /^(0[12]|\(0[12]\))\d{14}/.test(t) || eanValido(t);
+}
+// de tudo o que a câmara vê ao mesmo tempo: primeiro os da lista, depois os códigos de barras normais
+function camEscolher(lidos) {
+  const nota = c => (codigoConhecido(c.rawValue) ? 2 : 0) + (CAM_2D.includes(c.format) ? 0 : 1);
+  const bons = lidos.filter(camServe).sort((a, b) => nota(b) - nota(a));
+  return bons.length ? String(bons[0].rawValue) : '';
+}
 let camStream = null, camTimer = null;
 // Telemóveis com várias câmaras atrás (ex.: Samsung): o navegador pode abrir uma câmara sem lanterna, e alguns só mostram
 // a lanterna depois de a câmara arrancar. A câmara abre logo; a lanterna e a câmara principal procuram-se depois, sem atrasar a leitura.
@@ -593,13 +610,14 @@ function lerCodigo() {
     let fm;
     try { const sup = await BarcodeDetector.getSupportedFormats(); fm = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'code_128', 'code_39', 'code_93', 'codabar', 'qr_code', 'data_matrix'].filter(f => sup.includes(f)); } catch (e) { }
     const det = fm && fm.length ? new BarcodeDetector({ formats: fm }) : new BarcodeDetector();
-    let busy = false;
+    let busy = false, soQR = 0;
     camTimer = setInterval(async () => {
       if (busy || v.readyState < 2) return; busy = true;
       try {
         const r = await det.detect(v);
-        const cod = r.length ? String(r[0].rawValue || '') : '';
-        if (limpar(cod)) {   // leituras vazias ou só com caracteres invisíveis são ignoradas: continua a procurar
+        const cod = camEscolher(r);
+        if (!cod && r.some(c => limpar(c.rawValue)) && ++soQR === 6) toast('Código QR ignorado. Aponta ao código de barras.', 3000);
+        if (cod) {   // leituras vazias, só com caracteres invisíveis ou QR com links são ignoradas: continua a procurar
           let ok = false;
           try { ok = codigoConhecido(cod); } catch (e) { }
           try { if (navigator.vibrate) navigator.vibrate(ok ? 60 : [120, 80, 120]); bip(ok); } catch (e) { }
