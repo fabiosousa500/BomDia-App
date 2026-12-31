@@ -514,7 +514,7 @@ function bip(conhecido) {
 }
 function codigoConhecido(raw) {
   const t = limpar(raw), bal = parseBalanca(t);
-  return !!(bal ? (bal.ab || lookup(bal.art)) : (lookup(t) || lookup(converter(t))));
+  return !!(bal ? (bal.ab || lookup(bal.art)) : (lookup(t) || lookup(converter(t)) || (typeof cxAchar === 'function' && cxAchar(t))));   // as caixas ligadas não existem no POS
 }
 // Códigos quadrados (QR, Data Matrix…): só servem se trouxerem o artigo (código da lista, GS1 ou EAN válido). Links e textos da marca são ignorados.
 const CAM_2D = ['qr_code', 'data_matrix', 'aztec', 'pdf417'];

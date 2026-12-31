@@ -462,6 +462,7 @@ function ftRender() {
 function ftCandidatos(raw) {
   const set = new Set(), t = limpar(raw); set.add(t); set.add(converter(t));
   try { const gs = infoGS1(parseGS1(raw)); if (gs && gs.contido) { set.add(gs.contido); set.add(converter('01' + gs.contido)); } } catch (e) { }
+  const cx = cxAchar(raw); if (cx) set.add(cx.u);   // caixa ligada à unidade
   const out = []; set.forEach(x => { if (x) { out.push(x); const s = x.replace(/^0+/, ''); if (s && s !== x) out.push(s); } });
   return out;
 }
@@ -541,7 +542,9 @@ function ftPainel(l, raw) {
   if (l.extra && !l.nova) av.push('Este artigo não consta da fatura.');
   if (l.nova) av.push('Linha adicional (Nova linha) da linha anterior da fatura.');
   if (l.corr) av.push('Código corrigido: na fatura vinha ' + l.eanFatura + '.');
-  if (caixa) av.push('Leste outro código do mesmo artigo (por exemplo da caixa). Confirma a quantidade em unidades.');
+  const cx = raw ? cxAchar(raw) : null;
+  if (cx) av.push('📦 Leste uma caixa de ' + ftQ(cx.q) + ' un. Confirma a quantidade em unidades.');
+  else if (caixa) av.push('Leste outro código do mesmo artigo (por exemplo da caixa). Confirma a quantidade em unidades.');
   $('#ftp-av').hidden = !av.length; $('#ftp-av').innerHTML = av.map(esc).join('<br>');
   $('#ftp-qf').textContent = ftQ(l.qf);
   const ja = ftJaPicado(l), falta = Math.round((l.qf - (l.qr || 0)) * 1000) / 1000;

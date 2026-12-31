@@ -180,6 +180,8 @@
     <div id="iv-dep" class="muted" style="color:#1b6b2f;font-weight:bold" hidden></div>
     <div id="iv-cod" class="muted"></div>
     <div id="iv-gs" hidden></div>
+    <div id="iv-cx" class="warn" hidden></div>
+    <button class="sec" id="iv-ligar" style="width:100%;margin:8px 0" hidden>📦 É uma caixa? Ligar à unidade</button>
     <div id="iv-exist" class="est verde" hidden></div>
     <label class="chk"><input type="checkbox" id="iv-usar"> Usar o código lido em vez do convertido</label>
     <label>Quantidade</label>
@@ -262,6 +264,12 @@
       <input type="file" id="ar-file" accept=".csv,.txt,text/csv,text/plain" style="margin:8px 0;width:100%">
       <p class="muted">Se carregares um ficheiro à mão, a próxima atualização automática volta a usar a lista oficial.</p>
       <button class="red" id="ar-del">Apagar lista deste telemóvel</button>
+    </details>
+    <details style="margin-top:12px" id="cx-det">
+      <summary>📦 Caixas ligadas à unidade (<span id="cx-n">0</span>)</summary>
+      <p class="muted">Para ligar uma caixa nova: na Contagem, lê o código da caixa e toca em «É uma caixa? Ligar à unidade». As que têm ✕ estão só neste telemóvel.</p>
+      <div id="cx-lista"></div>
+      <button class="sec" id="cx-copiar" style="width:100%;margin-top:8px" hidden>📋 Copiar a lista deste telemóvel</button>
     </details>
     <details style="margin-top:12px">
       <summary class="muted">Avançado: código do artigo da taxa Volta</summary>
@@ -583,13 +591,17 @@ function resolver(lido, usar, src) {
   const conv = converter(base);
   let a = lookup(conv); if (a) return a.bar || conv;
   a = lookup(lido); if (a) return a.bar || lido;
+  const cx = cxAchar(base); if (cx) return cx.u;   // caixa ligada à unidade (caixas.js)
   return conv;
 }
 
 /* ---------- GS1-128: validade, lote e unidades da caixa ---------- */
-const VERSAO = 'v56', VERSAO_DATA = '28/12/2026 12:00';
+const VERSAO = 'v57', VERSAO_DATA = '31/12/2026 13:00';
 // Novidades de cada versão em relação à anterior (a mais recente primeiro). Acrescenta aqui a cada versão nova.
 const NOVIDADES = [
+  { v: 'v57', data: '31/12/2026 13:00', itens: [
+    'Caixas com código próprio: na Contagem, se o código da caixa não estiver na lista, toca em «📦 É uma caixa? Ligar à unidade», lê a unidade e escreve quantas traz. Nas vezes seguintes a app reconhece a caixa, guarda o código da unidade e propõe a quantidade (podes mudar).',
+    'As caixas ligadas também são reconhecidas nos Preços e nas Faturas. A lista está em Mais → Caixas ligadas à unidade.' ] },
   { v: 'v56', data: '28/12/2026 12:00', itens: [
     'Câmara: os códigos QR com links ou textos da marca são ignorados e a câmara continua à procura do código de barras. Se aparecerem vários códigos ao mesmo tempo, escolhe o que está na lista. Também no POS.' ] },
   { v: 'v55', data: '28/12/2026 01:30', itens: [
@@ -809,7 +821,7 @@ function bip(conhecido) {
 }
 function codigoConhecido(raw) {
   const t = limpar(raw), bal = parseBalanca(t);
-  return !!(bal ? (bal.ab || lookup(bal.art)) : (lookup(t) || lookup(converter(t))));
+  return !!(bal ? (bal.ab || lookup(bal.art)) : (lookup(t) || lookup(converter(t)) || (typeof cxAchar === 'function' && cxAchar(t))));   // as caixas ligadas não existem no POS
 }
 // Códigos quadrados (QR, Data Matrix…): só servem se trouxerem o artigo (código da lista, GS1 ou EAN válido). Links e textos da marca são ignorados.
 const CAM_2D = ['qr_code', 'data_matrix', 'aztec', 'pdf417'];
@@ -955,12 +967,13 @@ function irPara(t) {
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) irPara(b.dataset.t); });
 
 /* ---------- PREÇOS ---------- */
-function mostrarCartao(a, codigo, bal) {
+function mostrarCartao(a, codigo, bal, cx) {
   const em = emb(a, codigo);
   $('#pc-res').innerHTML = '';
   const eb = bal ? '<div class="warn">' + textoBalanca(bal, qtdBalanca(bal, a)) + (qtdBalanca(bal, a).semPreco ? '<br>Sem preço por kg no ficheiro.' : '') + '</div>' : '';
   $('#pc-card').innerHTML = '<div class="card"><div class="big">' + esc(a.desc) + '</div><div class="preco">' + esc(fmtPreco(a.preco)) + (bal ? '<span class="muted" style="font-size:16px"> /kg</span>' : '') + '</div>' + eb +
     (em ? '<div class="warn">📦 Código de embalagem: <b>' + esc(fmtQ(em.q)) + ' un.</b> × ' + esc(eur3(em.pu)) + ' = <b>' + esc(eur(em.total)) + '</b>' + (em.pu !== em.normal ? '<br><span class="muted">Preço normal da unidade: ' + esc(eur(em.normal)) + '</span>' : '') + '</div>' : '') +
+    (cx ? '<div class="warn">📦 Caixa de <b>' + esc(fmtQ(cx.q)) + ' un.</b> O preço é o da unidade.</div>' : '') +
     '<div class="muted">Cód. artigo: ' + esc(a.cod || '-') + '<br>Cód. barras: ' + esc(a.bar || '-') + '</div>' +
     (stockTexto(a) ? '<div class="muted" style="font-size:12px;margin-top:6px">Stock (à data da lista) — ' + esc(stockTexto(a)) + '</div>' : '') + '</div>';
 }
@@ -972,6 +985,7 @@ function pcBuscar(txt) {
   if (bal) { const ab = bal.ab || lookup(bal.art); if (ab) return mostrarCartao(ab, null, bal); $('#pc-res').innerHTML = '<div class="bad">Etiqueta de balança: artigo ' + esc(bal.art) + ' não encontrado</div>'; return; }
   let a = lookup(t) || lookup(converter(t));
   if (a) return mostrarCartao(a, t);
+  const cx = cxAchar(t); if (cx) return mostrarCartao(cx.a, null, null, cx);
   const res = pesquisarNome(t, $('#pc-modo').value, 100);
   if (!res.length) { if (t.length >= 2) $('#pc-res').innerHTML = '<div class="bad">Não encontrado: ' + esc(t) + '</div>'; return; }
   $('#pc-res').innerHTML = '<div class="muted" style="margin:6px 0">' + res.length + (res.length >= 100 ? '+' : '') + ' resultado(s)</div>' +
@@ -1153,6 +1167,7 @@ function mostrarDep() {
 function atualizarPainel(manterQtd) {
   const fin = resolver(cur.lido, cur.usar, cur.src);
   const a = lookup(fin);
+  cur.cx = cur.usar || cur.entry || cur.bal ? null : cxAchar(cur.src || cur.lido);
   cur.final = fin; cur.desc = a ? a.desc : '';
   $('#iv-desc').innerHTML = a ? esc(a.desc) : '<span style="color:var(--er)">ARTIGO FORA DA LISTA</span>';
   const pv = $('#iv-preco'); pv.hidden = !(a && a.preco); if (a && a.preco) pv.textContent = 'Preço de venda: ' + fmtPreco(a.preco);
@@ -1160,6 +1175,8 @@ function atualizarPainel(manterQtd) {
   cur.art = a; mostrarDep();
   cur.balq = cur.bal ? qtdBalanca(cur.bal, a) : null;
   { const eb = $('#iv-bal'); eb.hidden = !cur.bal; if (cur.bal) eb.innerHTML = textoBalanca(cur.bal, cur.balq) + (cur.balq.semPreco ? '<br><b style="color:var(--er)">Sem preço por kg no ficheiro de artigos: escreve tu a quantidade em kg.</b>' : '') + '<br>Confirma a quantidade (kg) antes de guardar.'; }
+  $('#iv-cx').hidden = !cur.cx; if (cur.cx) $('#iv-cx').innerHTML = '📦 Caixa de <b>' + esc(fmtQ(cur.cx.q)) + ' un.</b> Fica guardado o código da unidade. Se forem várias caixas, muda a quantidade.';
+  $('#iv-ligar').hidden = !!(a || cur.entry || cur.bal);
   $('#iv-volta').checked = isVolta(fin);
   { const auto = a ? fatorTx(a, codTaxa) > 0 : false; $('#iv-volta').disabled = auto; $('#iv-volta').title = auto ? 'Definido no ERP (artigo associado ' + codTaxa + ')' : ''; }
   $('#iv-cod').innerHTML = 'Código guardado: <b>' + esc(fin) + '</b>' + (fin !== cur.lido ? ' (lido: ' + esc(cur.lido.length > 40 ? cur.lido.slice(0, 40) + '…' : cur.lido) + ')' : '');
@@ -1177,7 +1194,7 @@ function atualizarPainel(manterQtd) {
   $('#iv-add').className = ex ? 'pri' : 'sec'; $('#iv-save').className = ex ? 'sec' : 'pri';
   $('#iv-usar').checked = cur.usar;
   // quantidade que vem da própria etiqueta (peso da balança ou unidades da caixa GS1)
-  const qEtq = cur.balq ? (cur.balq.kg != null ? cur.balq.kg : null) : (cur.gs && cur.gs.unid != null ? cur.gs.unid : null);
+  const qEtq = cur.balq ? (cur.balq.kg != null ? cur.balq.kg : null) : (cur.gs && cur.gs.unid != null ? cur.gs.unid * (cur.cx && cur.src ? cur.cx.q : 1) : (cur.cx ? cur.cx.q : null));
   // artigo já picado: igual aos artigos normais, mostra a quantidade da linha existente e as opções Somar / Nova linha / Alterar
   if (!manterQtd) $('#iv-qtd').value = ex ? fmtQ(ex.qtd) : (qEtq != null ? fmtQ(qEtq) : (cur.balq ? '' : '1'));
   if (ex && qEtq != null) $('#iv-exist').textContent += ' · esta etiqueta: ' + fmtQ(qEtq) + (cur.balq ? ' kg' : ' un.');
@@ -1259,6 +1276,10 @@ $('#iv-in').addEventListener('keydown', e => {
   else if (t) ivAbrir(t);
 });
 $('#iv-usar').addEventListener('change', e => { if (cur) { cur.usar = e.target.checked; atualizarPainel(true); } });
+$('#iv-ligar').addEventListener('click', async () => {
+  const c = cur; if (!c) return;
+  if (await cxLigar(c.src || c.lido) && cur === c) { $('#aviso').style.display = 'none'; c.usar = false; atualizarPainel(false); const q = $('#iv-qtd'); q.focus(); q.select(); }
+});
 $('#iv-save').addEventListener('click', () => ivGuardar('subst'));
 $('#iv-add').addEventListener('click', () => ivGuardar('somar'));
 $('#iv-new').addEventListener('click', () => ivGuardar('nova'));
@@ -1678,6 +1699,7 @@ $('#ac-dei').addEventListener('click', () => acMostrarRegisto(false));
   if (!acPode('precos') && $('#precos').classList.contains('on')) irPara(acPrimeiro());   // acesso sem Preços: abre no 1.º ecrã permitido
 })();
 </script>
+<script src="caixas.js"></script>
 <script src="faturas.js"></script>
 <script src="etiquetas.js"></script>
 <script src="compras.js"></script>
