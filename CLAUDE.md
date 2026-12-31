@@ -6,6 +6,7 @@ App web (PWA) da loja **Bom Dia São Jorge** (Calheta, São Jorge, Açores), pub
 ## Ficheiros
 - `index.html` — app principal (tudo num ficheiro): Preços, Contagem (guias/inventários), Mais. Constantes `VERSAO`, `VERSAO_DATA` e lista `NOVIDADES` no código.
 - `faturas.js` — confirmação de faturas de fornecedores (xls/xlsx/csv/PDF com texto/texto colado).
+- `caixas.js` — caixas com EAN próprio ligadas à unidade (v57): `CX_BASE` (vai com a app para todos; acrescentar aqui as que o Fábio mandar) + kv `caixas` (só do telemóvel). Só conta se o código não estiver na lista do ERP.
 - `etiquetas.js` — etiquetas de prateleira em PDF A4.
 - `compras.js` — separador Compras (sugestão de encomenda aos fornecedores semanais). Dados do ERP carregados no aparelho (`cmp_dados`, `cmp_fixo`, `cmp_enc` no IndexedDB), nunca no repositório. Testes só com dados inventados (`testes/compras.js`).
 - `folhas.js` — Folhas de preços (arcas de congelados), dentro de Etiquetas: uma folha por arca, artigos por ordem, A4 ao alto cortada a 20 cm; formato Lista (13 por mica, estilo das etiquetas: cabeçalho preto com logo, preço no bloco amarelo) ou Etiquetas de prateleira (3 × 5, `etqDesenhar`). Guarda os preços da última impressão (`folhas` no IndexedDB) e avisa quais folhas reimprimir.
@@ -40,7 +41,7 @@ Pedido do Fábio: ter atenção ao design e manter **o mesmo estilo em tudo o qu
 - Artigo novo: quantidade 1 já selecionada.
 - Contagem sem documentos mostra «Ainda não há guias nem inventários» (não criar documento automático).
 - «Qtd embalagem» menor que 1 é de propósito no ERP: não «corrigir».
-- Códigos de caixa nas guias/inventário: o utilizador mete a quantidade (não multiplicar).
+- Códigos de caixa nas guias/inventário: o utilizador mete a quantidade (não multiplicar). Exceção (v57, pedida pelo Fábio): caixa ligada à unidade em `caixas.js` guarda o código da unidade e propõe as unidades da caixa, que se podem mudar.
 - Balança: prefixos 29 (peso) / 27 (preço); regras por família na coluna Balança.
 - Etiquetas: 65 × 35 mm, 3 × 8 por A4, margens 7,5 mm laterais e 5 mm em cima; Arial bold; só preço por kg/litro (dose e preço por unidade desligados, `ETQ_DOSE=false`); Volta à direita por cima do preço.
 - Só uma janela da app/POS grava de cada vez (Web Locks); gravações com controlo de revisão (`kvGravarV`); cópia de segurança `docs_bak`.

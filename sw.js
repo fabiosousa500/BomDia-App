@@ -1,5 +1,5 @@
-const C = 'precos-inv-v56';
-const FICHEIROS = ['./', 'index.html', 'pos.html', 'config.js', 'acesso.js', 'faturas.js', 'etiquetas.js', 'compras.js', 'folhas.js', 'volta.jpg', 'pdf.min.mjs', 'pdf.worker.min.mjs', 'manifest.json', 'logo.png', 'icon-192.png', 'icon-512.png'];
+const C = 'precos-inv-v57';
+const FICHEIROS = ['./', 'index.html', 'pos.html', 'config.js', 'acesso.js', 'caixas.js', 'faturas.js', 'etiquetas.js', 'compras.js', 'folhas.js', 'volta.jpg', 'pdf.min.mjs', 'pdf.worker.min.mjs', 'manifest.json', 'logo.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   // guarda cada ficheiro à parte: se um faltar no servidor, os outros ficam guardados na mesma
