@@ -821,7 +821,7 @@ function bip(conhecido) {
 }
 function codigoConhecido(raw) {
   const t = limpar(raw), bal = parseBalanca(t);
-  return !!(bal ? (bal.ab || lookup(bal.art)) : (lookup(t) || lookup(converter(t)) || (typeof cxAchar === 'function' && cxAchar(t))));   // as caixas ligadas não existem no POS
+  return !!(bal ? (bal.ab || lookup(bal.art)) : (lookup(t) || lookup(converter(t)) || (typeof cxAchar === 'function' && (cxAchar(t) || {}).a)));   // as caixas ligadas não existem no POS
 }
 // Códigos quadrados (QR, Data Matrix…): só servem se trouxerem o artigo (código da lista, GS1 ou EAN válido). Links e textos da marca são ignorados.
 const CAM_2D = ['qr_code', 'data_matrix', 'aztec', 'pdf417'];
@@ -985,7 +985,8 @@ function pcBuscar(txt) {
   if (bal) { const ab = bal.ab || lookup(bal.art); if (ab) return mostrarCartao(ab, null, bal); $('#pc-res').innerHTML = '<div class="bad">Etiqueta de balança: artigo ' + esc(bal.art) + ' não encontrado</div>'; return; }
   let a = lookup(t) || lookup(converter(t));
   if (a) return mostrarCartao(a, t);
-  const cx = cxAchar(t); if (cx) return mostrarCartao(cx.a, null, null, cx);
+  const cx = cxAchar(t); if (cx && cx.a) return mostrarCartao(cx.a, null, null, cx);
+  if (cx) { $('#pc-res').innerHTML = '<div class="bad">📦 Caixa de ' + esc(fmtQ(cx.q)) + ' un. A unidade ' + esc(cx.u) + ' ainda não está na lista de artigos.</div>'; return; }
   const res = pesquisarNome(t, $('#pc-modo').value, 100);
   if (!res.length) { if (t.length >= 2) $('#pc-res').innerHTML = '<div class="bad">Não encontrado: ' + esc(t) + '</div>'; return; }
   $('#pc-res').innerHTML = '<div class="muted" style="margin:6px 0">' + res.length + (res.length >= 100 ? '+' : '') + ' resultado(s)</div>' +
@@ -1176,7 +1177,7 @@ function atualizarPainel(manterQtd) {
   cur.balq = cur.bal ? qtdBalanca(cur.bal, a) : null;
   { const eb = $('#iv-bal'); eb.hidden = !cur.bal; if (cur.bal) eb.innerHTML = textoBalanca(cur.bal, cur.balq) + (cur.balq.semPreco ? '<br><b style="color:var(--er)">Sem preço por kg no ficheiro de artigos: escreve tu a quantidade em kg.</b>' : '') + '<br>Confirma a quantidade (kg) antes de guardar.'; }
   $('#iv-cx').hidden = !cur.cx; if (cur.cx) $('#iv-cx').innerHTML = '📦 Caixa de <b>' + esc(fmtQ(cur.cx.q)) + ' un.</b> Fica guardado o código da unidade. Se forem várias caixas, muda a quantidade.';
-  $('#iv-ligar').hidden = !!(a || cur.entry || cur.bal);
+  $('#iv-ligar').hidden = !!(a || cur.cx || cur.entry || cur.bal);
   $('#iv-volta').checked = isVolta(fin);
   { const auto = a ? fatorTx(a, codTaxa) > 0 : false; $('#iv-volta').disabled = auto; $('#iv-volta').title = auto ? 'Definido no ERP (artigo associado ' + codTaxa + ')' : ''; }
   $('#iv-cod').innerHTML = 'Código guardado: <b>' + esc(fin) + '</b>' + (fin !== cur.lido ? ' (lido: ' + esc(cur.lido.length > 40 ? cur.lido.slice(0, 40) + '…' : cur.lido) + ')' : '');

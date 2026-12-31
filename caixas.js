@@ -4,6 +4,8 @@
 // CX_BASE: ligações que vão com a app para todos os telemóveis [caixa, unidade, unidades por caixa]. As de cada telemóvel ficam no kv «caixas».
 const CX_BASE = [
   ['8714789733463', '8714789733487', 12],   // Escova Colgate Premier White média
+  ['8700216907460', '8700216907477', 10],   // Evax Salvaslip Fresh Normal 20 un.
+  ['8001090959942', '8001090959959', 16],   // Evax pensos super sem abas 13 un.
 ];
 let caixas = {};   // chave da caixa → { u: código da unidade, q: unidades, t }
 // chave: o código sem zeros à esquerda; no ITF-14/GS1-128 fica o GTIN inteiro (com o 1.º dígito), para nunca se confundir com o da unidade
@@ -17,11 +19,11 @@ function cxDe(lido) {
   const b = CX_BASE.find(x => strip0(x[0]) === k);
   return b ? { u: b[1], q: b[2] } : null;
 }
-// caixa ligada, com o artigo da unidade; null se o código já estiver na lista ou se a unidade não estiver
+// caixa ligada, com o artigo da unidade (a = null se a unidade ainda não estiver na lista); null se o código da caixa já estiver na lista
 function cxAchar(lido) {
   if (!lido || lookup(converter(limpar(lido))) || lookup(limpar(lido))) return null;
   const c = cxDe(lido), a = c && lookup(c.u);
-  return a ? { u: a.bar || c.u, q: c.q, a } : null;
+  return c ? { u: a ? a.bar || c.u : c.u, q: c.q, a } : null;
 }
 async function cxCarregar() { caixas = (await kvGet('caixas')) || {}; cxRender(); }
 async function cxGravar(novas) { await kvSet('caixas', novas); caixas = novas; cxRender(); }

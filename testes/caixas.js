@@ -15,6 +15,12 @@ await ler(UN);ok(await p.inputValue('#iv-qtd')==='1','a unidade continua a propo
 await ler(CX);await p.click('#iv-save');await p.waitForTimeout(150);
 const plt=await p.evaluate(()=>leit.map(l=>l.final+'|'+l.qtd));ok(plt.join()===UN+'|12','linha guardada com o código da unidade: '+plt);
 await ler(CX);ok(/já picado/i.test(await p.textContent('#iv-exist'))&&/esta etiqueta: 12 un/.test(await p.textContent('#iv-exist')),'2.ª caixa: já picado, indica 12 un.');await p.click('#iv-cancel');
+// unidade ainda fora da lista do ERP: guarda na mesma o código da unidade
+await p.evaluate(()=>CX_BASE.push(['2999999999984','2999999999977',10]));await ler('02999999999984');
+ok(await p.evaluate(()=>cur.final)==='2999999999977'&&await p.inputValue('#iv-qtd')==='10'&&/FORA DA LISTA/.test(await p.textContent('#iv-desc'))&&!await p.isVisible('#iv-ligar'),'unidade fora da lista: código da unidade × 10, com aviso');await p.click('#iv-cancel');
+ok(await p.evaluate(()=>{pcBuscar('02999999999984');return /ainda não está na lista/.test($('#pc-res').textContent)}),'Preços avisa que a unidade não está na lista');
+await p.evaluate(()=>{CX_BASE.pop();$('#pc-res').innerHTML=''});
+ok(await p.evaluate(()=>(cxAchar('08700216907460')||{}).u)==='8700216907477','Evax: caixa → unidade');
 // caixa desconhecida: ligar (ITF-14 com 1.º dígito 1, cuja conversão também não está na lista)
 const it=await p.evaluate(()=>{const s='1299999999999';let t=0;for(let i=0;i<13;i++)t+=(+s[i])*(i%2?1:3);return s+(10-t%10)%10});
 await ler(it);ok(await p.isVisible('#iv-ligar'),'código desconhecido mostra «Ligar à unidade»');if(process.env.FOTO)await p.screenshot({path:process.env.FOTO+'2.png'});
@@ -32,6 +38,6 @@ ok(await p.evaluate(([c,u])=>(ftAcha({linhas:[{id:'a',ean:u,qf:12,qr:null}]},c)|
 // a lista do ERP manda
 ok(await p.evaluate(([c,u])=>{const x=c.slice(1);artigos.push({bar:x,cod:'X',desc:'ERP',preco:'1',dep:0,qe:12,pl:'',rg:null,tx:null,stk:null,n:'erp',b:x,c:'x'});indexar();return cxAchar(c)===null&&resolver(c)===x},[CX,UN]),'se o ERP tiver o código da caixa, manda o ERP');
 // Mais: lista e desligar
-await p.click('[data-t=art]');await p.click('#cx-det summary');ok(await p.textContent('#cx-n')==='2','Mais mostra 2 caixas');if(process.env.FOTO){await p.waitForTimeout(200);await p.locator('#cx-det').screenshot({path:process.env.FOTO+'4.png'});}
+await p.click('[data-t=art]');await p.click('#cx-det summary');ok(await p.textContent('#cx-n')===String(1+await p.evaluate(()=>CX_BASE.length)),'Mais mostra as caixas todas');if(process.env.FOTO){await p.waitForTimeout(200);await p.locator('#cx-det').screenshot({path:process.env.FOTO+'4.png'});}
 await p.click('#cx-lista [data-k]');await p.click('#dlg-ok');await p.waitForTimeout(200);ok(await p.evaluate(()=>Object.keys(caixas).length)===0,'desligar funciona');
 ok(!er.length,'sem erros '+er);await b.close();srv.close();process.exit(fl?1:0)})();
